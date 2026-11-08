@@ -88,6 +88,8 @@
         .search-box input:focus {
             border-color: var(--accent-color);
             box-shadow: 0 0 10px rgba(255, 51, 102, 0.3);
+            border-bottom-left-radius: 0;
+            border-bottom-right-radius: 0;
         }
 
         .search-box i.search-icon {
@@ -134,6 +136,44 @@
         .search-submit-btn:hover {
             background: var(--accent-hover);
             transform: scale(1.05);
+        }
+
+        /* ── Search suggestions dropdown ── */
+        .search-suggestions {
+            position: absolute;
+            top: 100%;
+            left: 0;
+            right: 0;
+            background: #1a1d2d;
+            border: 1px solid var(--border-color);
+            border-top: none;
+            border-radius: 0 0 16px 16px;
+            max-height: 280px;
+            overflow-y: auto;
+            z-index: 950;
+            display: none;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.4);
+        }
+        .search-suggestions.show { display: block; }
+        .suggestion-item {
+            padding: 9px 16px;
+            font-size: 0.88rem;
+            color: #e5e7eb;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            border-bottom: 1px solid rgba(42,46,69,0.5);
+        }
+        .suggestion-item:last-child { border-bottom: none; }
+        .suggestion-item:hover { background: #252a3f; color: white; }
+        .suggestion-item i { color: var(--text-muted); font-size: 0.78rem; }
+        .suggestion-label {
+            padding: 6px 16px;
+            font-size: 0.72rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
         }
 
         .search-chips {
@@ -341,6 +381,20 @@
 
         .song-card:hover .song-thumb {
             transform: scale(1.05);
+        }
+
+        /* ── Duration badge on thumbnails ── */
+        .song-duration-badge {
+            position: absolute;
+            bottom: 6px;
+            right: 6px;
+            background: rgba(0,0,0,0.82);
+            color: white;
+            font-size: 0.7rem;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-weight: 600;
+            pointer-events: none;
         }
 
         .song-title-text {
@@ -1124,6 +1178,7 @@
         }
     </style>
 </head>
+
 <body>
 
     <div id="toast" class="toast">Auto-playing recommended YouTube track!</div>
@@ -1186,11 +1241,12 @@
             <div class="logo">
                 <i class="fa-brands fa-youtube"></i> Custom Music Player
             </div>
-            <form class="search-box" onsubmit="event.preventDefault(); triggerSearch();">
+            <form class="search-box" onsubmit="event.preventDefault(); triggerSearch();" autocomplete="off">
                 <i class="fa-solid fa-magnifying-glass search-icon" onclick="triggerSearch()" title="Click to search"></i>
-                <input type="text" id="searchInput" placeholder="Search YouTube songs, artists, or paste a playlist URL..." onkeyup="checkInputState(event)" onkeypress="handleSearchKey(event)">
+                <input type="text" id="searchInput" placeholder="Search songs, artists, or paste a YouTube video/playlist URL..." onkeyup="checkInputState(event)" onkeypress="handleSearchKey(event)">
                 <button type="button" class="clear-btn" id="clearBtn" onclick="clearSearchInput()"><i class="fa-solid fa-xmark"></i></button>
                 <button type="submit" class="search-submit-btn" title="Search"><i class="fa-solid fa-arrow-right"></i></button>
+                <div id="searchSuggestions" class="search-suggestions"></div>
             </form>
         </div>
 
@@ -1203,9 +1259,9 @@
             <span class="chip" onclick="quickSearch('🎧 Acoustic Unplugged')"><i class="fa-solid fa-guitar"></i> Acoustic</span>
         </div>
 
-        <!-- Playlist hint -->
+        <!-- Playlist / Video hint -->
         <div class="search-hint">
-            💡 Tip: Paste a YouTube <strong>playlist URL</strong> (e.g. <code>youtube.com/playlist?list=…</code>) to load the whole playlist.
+            💡 Tip: Paste a YouTube <strong>video URL</strong> (<code>youtu.be/…</code>) to play it instantly, or a <strong>playlist URL</strong> (<code>youtube.com/playlist?list=…</code>) to load the whole playlist.
         </div>
     </header>
 
@@ -1356,24 +1412,41 @@
             const input = document.getElementById('searchInput');
             input.value = '';
             document.getElementById('clearBtn').style.display = 'none';
+            hideSuggestions();
             input.focus();
         }
 
         function handleSearchKey(event) {
             if (event.key === 'Enter') {
                 event.preventDefault();
+                hideSuggestions();
                 triggerSearch();
+            } else if (event.key === 'Escape') {
+                hideSuggestions();
             }
         }
 
         // ════════════════════════════════════════════════════════════
-        //  PLAYLIST DETECTION HELPERS
+        //  URL DETECTION — Playlists & single videos
         // ════════════════════════════════════════════════════════════
         const PLAYLIST_REGEX = /[?&]list=([A-Za-z0-9_-]+)/i;
+        const VIDEO_REGEX = /(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|v\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/i;
 
         function isPlaylistUrl(str) {
             if (!str) return false;
             return PLAYLIST_REGEX.test(str) && (str.includes('youtube.com') || str.includes('youtu.be'));
+        }
+
+        function extractVideoId(str) {
+            if (!str) return null;
+            const m = str.match(VIDEO_REGEX);
+            return m ? m[1] : null;
+        }
+
+        function isVideoUrl(str) {
+            // A playlist URL may also contain v=, so exclude playlist URLs first
+            if (isPlaylistUrl(str)) return false;
+            return !!extractVideoId(str) && (str.includes('youtube.com') || str.includes('youtu.be'));
         }
 
         function triggerSearch() {
@@ -1382,6 +1455,8 @@
 
             if (isPlaylistUrl(val)) {
                 loadPlaylist(val);
+            } else if (isVideoUrl(val)) {
+                loadSingleVideo(val);
             } else {
                 searchYouTube(val, true);
             }
@@ -1396,11 +1471,17 @@
         async function searchYouTube(query, autoScroll = true) {
             if (!query) return;
 
-            // Route playlist URLs to the playlist loader
+            // Route URL inputs appropriately
             if (isPlaylistUrl(query)) {
                 loadPlaylist(query);
                 return;
             }
+            if (isVideoUrl(query)) {
+                loadSingleVideo(query);
+                return;
+            }
+
+            saveRecentSearch(query);
 
             const heading = document.getElementById('resultsHeading');
             const badge = document.getElementById('resultsBadge');
@@ -1454,6 +1535,50 @@
         }
 
         // ════════════════════════════════════════════════════════════
+        //  SINGLE VIDEO URL — optimistic playback
+        // ════════════════════════════════════════════════════════════
+        async function loadSingleVideo(url) {
+            const videoId = extractVideoId(url);
+            if (!videoId) return;
+
+            const heading = document.getElementById('resultsHeading');
+            const badge = document.getElementById('resultsBadge');
+            const grid = document.getElementById('resultsGrid');
+
+            heading.innerHTML = `<i class="fa-solid fa-spinner fa-spin" style="color: var(--accent-color)"></i> Loading video...`;
+            badge.innerText = 'Video';
+
+            // Optimistically play immediately — no need to wait for metadata
+            const thumb = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+            playNow(videoId, 'Loading video...', 'YouTube', thumb);
+            showToast('▶ Playing video from URL...');
+            scrollToSection('resultsSection');
+
+            try {
+                const res = await fetch(`${BACKEND_URL}/api/search?q=${encodeURIComponent(url)}`);
+                const results = await res.json();
+                isBackendLive = true;
+
+                if (Array.isArray(results) && results.length > 0) {
+                    const item = results[0];
+                    heading.innerText = `🎬 Loaded video`;
+                    badge.innerText = '1 item';
+                    renderResults(results);
+                    // Update now-playing metadata with real title/uploader
+                    updateNowPlayingUI(item.title, item.uploader, item.thumbnail);
+                    currentVideo = { id: item.id, title: item.title, uploader: item.uploader, thumbnail: item.thumbnail };
+                } else {
+                    throw new Error('No metadata');
+                }
+            } catch (err) {
+                console.error('Video metadata error:', err);
+                heading.innerText = `🎬 Playing video`;
+                badge.innerText = '1 item';
+                renderResults([{ id: videoId, title: 'YouTube Video', uploader: 'YouTube', duration: null, thumbnail: thumb }]);
+            }
+        }
+
+        // ════════════════════════════════════════════════════════════
         //  PLAYLIST LOADING & RENDERING
         // ════════════════════════════════════════════════════════════
         async function loadPlaylist(url) {
@@ -1494,7 +1619,6 @@
                 console.error('Playlist error:', err);
 
                 if (!isBackendLive) {
-                    // Backend was cold — show wake-up overlay, retry after wake
                     pendingSearchQuery = url;
                     showWakeupOverlay(url);
                     return;
@@ -1574,6 +1698,7 @@
                 card.innerHTML = `
                     <div class="song-thumb-wrapper">
                         <img class="song-thumb" src="${item.thumbnail}" alt="thumb">
+                        ${item.duration ? `<span class="song-duration-badge">${formatTime(item.duration)}</span>` : ''}
                     </div>
                     <div class="song-title-text">${escapeHtml(item.title)}</div>
                     <div class="song-uploader">${escapeHtml(item.uploader)}</div>
@@ -1633,6 +1758,13 @@
                 thumb.alt = 'thumb';
                 thumbWrapper.appendChild(thumb);
 
+                if (item.duration) {
+                    const durBadge = document.createElement('span');
+                    durBadge.className = 'song-duration-badge';
+                    durBadge.innerText = formatTime(item.duration);
+                    thumbWrapper.appendChild(durBadge);
+                }
+
                 const title = document.createElement('div');
                 title.className = 'song-title-text';
                 title.textContent = item.title;
@@ -1685,6 +1817,74 @@
         }
 
         // ════════════════════════════════════════════════════════════
+        //  RECENT SEARCHES + SUGGESTIONS DROPDOWN
+        // ════════════════════════════════════════════════════════════
+        let recentSearches = [];
+        try {
+            recentSearches = JSON.parse(localStorage.getItem('yt_recent_searches') || '[]');
+        } catch (e) {
+            recentSearches = [];
+        }
+
+        function saveRecentSearch(q) {
+            if (!q || q.length < 2) return;
+            if (isPlaylistUrl(q) || isVideoUrl(q)) return;
+            recentSearches = [q, ...recentSearches.filter(s => s !== q)].slice(0, 6);
+            try {
+                localStorage.setItem('yt_recent_searches', JSON.stringify(recentSearches));
+            } catch (e) { /* storage may be unavailable */ }
+        }
+
+        function showSuggestions() {
+            const box = document.getElementById('searchSuggestions');
+            const input = document.getElementById('searchInput');
+            const val = input.value.trim().toLowerCase();
+            if (!box) return;
+            box.innerHTML = '';
+
+            let items = [];
+            if (val.length === 0) {
+                items = recentSearches;
+            } else {
+                items = recentSearches.filter(s => s.toLowerCase().includes(val)).slice(0, 6);
+            }
+
+            if (items.length === 0) {
+                box.classList.remove('show');
+                return;
+            }
+
+            if (val.length === 0) {
+                const label = document.createElement('div');
+                label.className = 'suggestion-label';
+                label.innerText = 'Recent searches';
+                box.appendChild(label);
+            }
+
+            items.forEach(term => {
+                const item = document.createElement('div');
+                item.className = 'suggestion-item';
+                item.innerHTML = `<i class="fa-solid fa-clock-rotate-left"></i> <span></span>`;
+                item.querySelector('span').textContent = term;
+                item.onmousedown = (e) => {
+                    // mousedown (not click) so it fires before the input's blur
+                    e.preventDefault();
+                    input.value = term;
+                    document.getElementById('clearBtn').style.display = 'inline-block';
+                    box.classList.remove('show');
+                    searchYouTube(term, true);
+                };
+                box.appendChild(item);
+            });
+            box.classList.add('show');
+        }
+
+        function hideSuggestions() {
+            const box = document.getElementById('searchSuggestions');
+            if (box) box.classList.remove('show');
+        }
+
+        // ════════════════════════════════════════════════════════════
         //  PLAYBACK CONTROLS
         // ════════════════════════════════════════════════════════════
         function playNow(id, title, uploader, thumbnail) {
@@ -1712,7 +1912,7 @@
                     const id = data.video_id;
                     const thumb = `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
                     updateNowPlayingUI(title, author, thumb);
-                    currentVideo = { id, title, author, thumbnail: thumb };
+                    currentVideo = { id, title, uploader: author, thumbnail: thumb };
                 }
             }
         }
@@ -1912,6 +2112,7 @@
         }
 
         function formatTime(seconds) {
+            if (seconds === null || seconds === undefined || isNaN(seconds)) return '0:00';
             const mins = Math.floor(seconds / 60);
             const secs = Math.floor(seconds % 60);
             return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
@@ -2037,9 +2238,10 @@
                 if (pendingSearchQuery) {
                     const q = pendingSearchQuery;
                     pendingSearchQuery = null;
-                    // Route appropriately: playlist URLs go to loadPlaylist
                     if (isPlaylistUrl(q)) {
                         loadPlaylist(q);
+                    } else if (isVideoUrl(q)) {
+                        loadSingleVideo(q);
                     } else {
                         searchYouTube(q, true);
                     }
@@ -2161,6 +2363,28 @@
             document.getElementById('beatScore').innerText = beatScore;
             document.getElementById('beatCombo').innerText = `x${beatCombo}`;
         }
+
+        // ════════════════════════════════════════════════════════════
+        //  WIRE UP SEARCH INPUT EVENTS
+        // ════════════════════════════════════════════════════════════
+        (function initSearchInputEvents() {
+            const searchInputEl = document.getElementById('searchInput');
+            if (!searchInputEl) return;
+            searchInputEl.addEventListener('focus', showSuggestions);
+            searchInputEl.addEventListener('input', showSuggestions);
+            searchInputEl.addEventListener('blur', () => setTimeout(hideSuggestions, 150));
+            searchInputEl.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') hideSuggestions();
+            });
+        })();
+
+        document.addEventListener('click', (e) => {
+            const box = document.getElementById('searchSuggestions');
+            const searchBox = document.querySelector('.search-box');
+            if (box && searchBox && !searchBox.contains(e.target)) {
+                hideSuggestions();
+            }
+        });
     </script>
     <script src="https://www.youtube.com/iframe_api"></script>
 </body>

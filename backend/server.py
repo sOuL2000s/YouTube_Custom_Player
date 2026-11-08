@@ -20,6 +20,12 @@ VERSION_KEYWORDS = [
 # Matches list= anywhere in the URL
 PLAYLIST_PATTERN = re.compile(r'[?&]list=([A-Za-z0-9_-]+)', re.IGNORECASE)
 
+# Matches single-video URLs: watch?v=, youtu.be/, embed/, v/, shorts/
+VIDEO_PATTERN = re.compile(
+    r'(?:youtube\.com/(?:watch\?(?:.*&)?v=|embed/|v/|shorts/)|youtu\.be/)([A-Za-z0-9_-]{11})',
+    re.IGNORECASE
+)
+
 
 def is_version_like(title):
     """Return True if the title looks like a variant of an existing song."""
@@ -34,6 +40,14 @@ def extract_playlist_id(url):
     if not url:
         return None
     m = PLAYLIST_PATTERN.search(url)
+    return m.group(1) if m else None
+
+
+def extract_video_id(url):
+    """Return the video ID if the URL points to a single YouTube video, else None."""
+    if not url:
+        return None
+    m = VIDEO_PATTERN.search(url)
     return m.group(1) if m else None
 
 
@@ -76,6 +90,12 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
             self.handle_playlist(params)
             return
 
+        # If user pasted a single video URL, return just that video
+        video_id = extract_video_id(q)
+        if video_id:
+            self.handle_single_video(video_id)
+            return
+
         ydl_opts = {
             'quiet': True,
             'extract_flat': True,
@@ -112,6 +132,36 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
         except Exception as e:
             print(f"Search error: {e}")
             self.send_json_response([], status=200)
+
+    def handle_single_video(self, video_id):
+        """Fetch metadata for a single video and return it as a one-item list."""
+        ydl_opts = {
+            'quiet': True,
+            'extract_flat': True,
+            'no_warnings': True,
+        }
+        try:
+            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                info = ydl.extract_info(
+                    f"https://www.youtube.com/watch?v={video_id}", download=False
+                )
+                self.send_json_response([{
+                    'id': video_id,
+                    'title': info.get('title') or 'Unknown Title',
+                    'uploader': info.get('uploader') or info.get('channel') or 'YouTube',
+                    'duration': info.get('duration'),
+                    'thumbnail': f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg",
+                }])
+        except Exception as e:
+            print(f"Single video error: {e}")
+            # Even if metadata fails, still return the video so the frontend can play it
+            self.send_json_response([{
+                'id': video_id,
+                'title': 'YouTube Video',
+                'uploader': 'YouTube',
+                'duration': None,
+                'thumbnail': f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg",
+            }])
 
     def handle_playlist(self, params):
         """Extract all tracks from a YouTube playlist URL."""
