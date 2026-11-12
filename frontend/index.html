@@ -1109,6 +1109,265 @@
         .close-wakeup-btn:hover { color: white; }
 
         /* ═══════════════════════════════════════════════════════════
+           SKELETON LOADERS — instant-feel search
+           ═══════════════════════════════════════════════════════════ */
+        .skeleton-card {
+            background: var(--card-bg);
+            border-radius: 12px;
+            padding: 12px;
+            border: 1px solid var(--border-color);
+            overflow: hidden;
+        }
+        .skeleton-thumb {
+            width: 100%;
+            aspect-ratio: 16/9;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            background: linear-gradient(90deg, #23273c 0%, #2d334e 50%, #23273c 100%);
+            background-size: 200% 100%;
+            animation: skeleton-shimmer 1.4s ease-in-out infinite;
+        }
+        .skeleton-line {
+            height: 12px;
+            border-radius: 4px;
+            margin-bottom: 8px;
+            background: linear-gradient(90deg, #23273c 0%, #2d334e 50%, #23273c 100%);
+            background-size: 200% 100%;
+            animation: skeleton-shimmer 1.4s ease-in-out infinite;
+        }
+        .skeleton-line.short { width: 60%; }
+        .skeleton-line.tiny  { width: 40%; }
+        @keyframes skeleton-shimmer {
+            0%   { background-position: 200% 0; }
+            100% { background-position: -200% 0; }
+        }
+
+        /* ═══════════════════════════════════════════════════════════
+           UP-NEXT PREVIEW STRIP (bottom of queue panel)
+           ═══════════════════════════════════════════════════════════ */
+        .upnext-strip {
+            margin-top: 12px;
+            padding-top: 12px;
+            border-top: 1px solid var(--border-color);
+        }
+        .upnext-strip .upnext-title {
+            font-size: 0.72rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: var(--text-muted);
+            margin-bottom: 8px;
+            font-weight: 700;
+        }
+        .upnext-mini {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: background 0.15s;
+        }
+        .upnext-mini:hover { background: rgba(255,51,102,0.1); }
+        .upnext-mini img {
+            width: 40px;
+            height: 30px;
+            object-fit: cover;
+            border-radius: 4px;
+            flex-shrink: 0;
+        }
+        .upnext-mini .upnext-text {
+            flex: 1;
+            min-width: 0;
+            font-size: 0.78rem;
+            font-weight: 600;
+            color: #e5e7eb;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        /* ═══════════════════════════════════════════════════════════
+           DRAG-TO-REORDER HANDLE
+           ═══════════════════════════════════════════════════════════ */
+        .drag-handle {
+            color: var(--text-muted);
+            cursor: grab;
+            font-size: 0.75rem;
+            padding: 2px 4px;
+            flex-shrink: 0;
+        }
+        .drag-handle:active { cursor: grabbing; }
+        .queue-item.dragging {
+            opacity: 0.4;
+            background: rgba(255,51,102,0.1);
+        }
+        .queue-item.drag-over {
+            border-top: 2px solid var(--accent-color);
+        }
+
+        /* ═══════════════════════════════════════════════════════════
+           PLAYBACK-SPEED + QUALITY MENU (popover from player bar)
+           ═══════════════════════════════════════════════════════════ */
+        .rate-menu-wrap { position: relative; }
+        .rate-menu {
+            position: absolute;
+            bottom: 46px;
+            right: 0;
+            background: #1a1d2d;
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            padding: 6px;
+            display: none;
+            min-width: 100px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+            z-index: 1100;
+        }
+        .rate-menu.show { display: block; }
+        .rate-menu button {
+            display: block;
+            width: 100%;
+            background: none;
+            border: none;
+            color: #d1d5db;
+            text-align: left;
+            padding: 6px 12px;
+            border-radius: 6px;
+            font-size: 0.82rem;
+            cursor: pointer;
+        }
+        .rate-menu button:hover { background: rgba(255,51,102,0.15); color: white; }
+        .rate-menu button.active { color: var(--accent-color); font-weight: 700; }
+
+        /* ═══════════════════════════════════════════════════════════
+           RECENT-SEARCH ITEM WITH DELETE
+           ═══════════════════════════════════════════════════════════ */
+        .suggestion-item .del-x {
+            margin-left: auto;
+            color: var(--text-muted);
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 0.7rem;
+        }
+        .suggestion-item .del-x:hover {
+            color: white;
+            background: rgba(255,51,102,0.2);
+        }
+
+        /* ═══════════════════════════════════════════════════════════
+           LOAD-MORE + REFINE CHIPS
+           ═══════════════════════════════════════════════════════════ */
+        .load-more-row {
+            grid-column: 1 / -1;
+            display: flex;
+            justify-content: center;
+            padding: 16px 0 8px;
+        }
+        .load-more-btn {
+            background: #252a3f;
+            border: 1px solid var(--border-color);
+            color: #e5e7eb;
+            padding: 10px 24px;
+            border-radius: 24px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .load-more-btn:hover {
+            background: var(--accent-color);
+            border-color: var(--accent-color);
+            color: white;
+        }
+        .load-more-btn:disabled { opacity: 0.5; cursor: wait; }
+        .refine-chips {
+            grid-column: 1 / -1;
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            padding: 4px 0 2px;
+        }
+        .refine-chip {
+            background: rgba(255,51,102,0.1);
+            border: 1px solid rgba(255,51,102,0.3);
+            color: #ffb3c6;
+            padding: 5px 12px;
+            border-radius: 16px;
+            font-size: 0.76rem;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .refine-chip:hover {
+            background: var(--accent-color);
+            color: white;
+            border-color: var(--accent-color);
+        }
+
+        /* ═══════════════════════════════════════════════════════════
+           URL PREVIEW CARD (video pasted into search)
+           ═══════════════════════════════════════════════════════════ */
+        .url-preview-card {
+            grid-column: 1 / -1;
+            display: flex;
+            gap: 18px;
+            align-items: center;
+            background: linear-gradient(135deg, #1f2338 0%, #1a1d2d 100%);
+            border: 1px solid rgba(255, 51, 102, 0.45);
+            border-radius: 14px;
+            padding: 16px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+        }
+        .url-preview-card .up-thumb {
+            width: 150px;
+            height: 84px;
+            border-radius: 10px;
+            object-fit: cover;
+            flex-shrink: 0;
+            border: 2px solid rgba(255, 51, 102, 0.5);
+            background: #141724;
+        }
+        .url-preview-card .up-info { flex: 1; min-width: 0; }
+        .url-preview-card .up-badge {
+            display: inline-block;
+            background: rgba(255, 51, 102, 0.2);
+            color: var(--accent-color);
+            font-size: 0.72rem;
+            font-weight: 700;
+            padding: 3px 10px;
+            border-radius: 12px;
+            letter-spacing: 0.4px;
+            margin-bottom: 8px;
+        }
+        .url-preview-card .up-title {
+            font-size: 1rem;
+            font-weight: 700;
+            color: #fff;
+            margin-bottom: 4px;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+        .url-preview-card .up-meta {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            margin-bottom: 10px;
+        }
+        .url-preview-card .up-actions {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .url-preview-card .up-actions .btn { flex: 0 0 auto; padding: 8px 16px; }
+        @media (max-width: 650px) {
+            .url-preview-card { flex-direction: column; text-align: center; }
+            .url-preview-card .up-actions { width: 100%; }
+            .url-preview-card .up-actions .btn { flex: 1; }
+        }
+
+        /* ═══════════════════════════════════════════════════════════
            PLAYLIST CARD
            ═══════════════════════════════════════════════════════════ */
         .playlist-card {
@@ -1261,7 +1520,7 @@
 
         <!-- Playlist / Video hint -->
         <div class="search-hint">
-            💡 Tip: Paste a YouTube <strong>video URL</strong> (<code>youtu.be/…</code>) to play it instantly, or a <strong>playlist URL</strong> (<code>youtube.com/playlist?list=…</code>) to load the whole playlist.
+            💡 Tip: Paste a YouTube <strong>video URL</strong> (<code>youtu.be/…</code>) to preview it — then choose <em>Play Now</em> or <em>Add to Queue</em>. Paste a <strong>playlist URL</strong> (<code>youtube.com/playlist?list=…</code>) to load the whole playlist.
         </div>
     </header>
 
@@ -1342,6 +1601,17 @@
         </div>
 
         <div class="volume-container">
+            <div class="rate-menu-wrap">
+                <button class="ctrl-btn" id="rateBtn" title="Playback speed" onclick="toggleRateMenu(event)" style="font-size:0.8rem;font-weight:600;">1×</button>
+                <div class="rate-menu" id="rateMenu">
+                    <button data-rate="0.5" onclick="setPlaybackRate(0.5)">0.5×</button>
+                    <button data-rate="0.75" onclick="setPlaybackRate(0.75)">0.75×</button>
+                    <button data-rate="1" class="active" onclick="setPlaybackRate(1)">1× (Normal)</button>
+                    <button data-rate="1.25" onclick="setPlaybackRate(1.25)">1.25×</button>
+                    <button data-rate="1.5" onclick="setPlaybackRate(1.5)">1.5×</button>
+                    <button data-rate="2" onclick="setPlaybackRate(2)">2×</button>
+                </div>
+            </div>
             <i class="fa-solid fa-volume-high" id="volumeIcon" onclick="toggleMute()" style="cursor: pointer;" title="Mute/Unmute"></i>
             <input type="range" id="volumeSlider" class="volume-slider" value="100" min="0" max="100" oninput="setVolume(this.value)" title="Volume">
         </div>
@@ -1388,7 +1658,18 @@
         function onPlayerReady(event) {
             isPlayerReady = true;
             startProgressLoop();
+            restoreQueue();
+            renderQueue();
             initBackendHealthCheck();
+            initKeyboardShortcuts();
+            // Restore user's saved playback rate
+            try {
+                const savedRate = parseFloat(localStorage.getItem('yt_rate') || '1');
+                if (savedRate && savedRate !== 1) {
+                    ytPlayer.setPlaybackRate(savedRate);
+                    document.getElementById('rateBtn').innerText = savedRate + '×';
+                }
+            } catch (e) { /* ignore */ }
         }
 
         function onPlayerStateChange(event) {
@@ -1403,9 +1684,33 @@
             }
         }
 
+        let urlPreviewTimer = null;
+        let lastUrlPreviewed = '';
+
         function checkInputState(e) {
             const val = document.getElementById('searchInput').value;
             document.getElementById('clearBtn').style.display = val.length > 0 ? 'inline-block' : 'none';
+
+            // Debounced URL detection: as soon as a full video/playlist URL is
+            // typed/pasted, render its preview card WITHOUT waiting for Enter.
+            if (e && e.key === 'Enter') return;
+            if (urlPreviewTimer) clearTimeout(urlPreviewTimer);
+
+            const trimmed = val.trim();
+            const isUrl = isVideoUrl(trimmed) || isPlaylistUrl(trimmed);
+            if (!isUrl) { lastUrlPreviewed = ''; return; }
+            if (trimmed === lastUrlPreviewed) return;
+
+            urlPreviewTimer = setTimeout(() => {
+                if (document.getElementById('searchInput').value.trim() !== trimmed) return;
+                lastUrlPreviewed = trimmed;
+                hideSuggestions();
+                if (isPlaylistUrl(trimmed)) {
+                    loadPlaylist(trimmed);
+                } else {
+                    showVideoPreview(trimmed);
+                }
+            }, 500);
         }
 
         function clearSearchInput() {
@@ -1453,10 +1758,13 @@
             const val = document.getElementById('searchInput').value.trim();
             if (!val) return;
 
+            hideSuggestions();
+
+            // URLs no longer auto-play — show a preview card instead.
             if (isPlaylistUrl(val)) {
                 loadPlaylist(val);
             } else if (isVideoUrl(val)) {
-                loadSingleVideo(val);
+                showVideoPreview(val);
             } else {
                 searchYouTube(val, true);
             }
@@ -1471,13 +1779,13 @@
         async function searchYouTube(query, autoScroll = true) {
             if (!query) return;
 
-            // Route URL inputs appropriately
+            // Route URL inputs appropriately — videos render as a preview, not auto-play
             if (isPlaylistUrl(query)) {
                 loadPlaylist(query);
                 return;
             }
             if (isVideoUrl(query)) {
-                loadSingleVideo(query);
+                showVideoPreview(query);
                 return;
             }
 
@@ -1490,22 +1798,21 @@
             heading.innerHTML = `<i class="fa-solid fa-spinner fa-spin" style="color: var(--accent-color)"></i> Searching for "${escapeHtml(query)}"...`;
             badge.innerText = 'Searching';
 
-            grid.innerHTML = `
-                <div class="loading-state">
-                    <i class="fa-solid fa-circle-notch fa-spin"></i>
-                    <p>Fetching YouTube search results...</p>
-                </div>
-            `;
+            // Skeleton loaders — instant perceived responsiveness
+            renderSkeleton(8);
 
             if (autoScroll) {
                 scrollToSection('resultsSection');
             }
 
+            currentQuery = query;
+            currentPage = 1;
+
             const controller = new AbortController();
             const timeoutId = setTimeout(() => controller.abort(), 10000);
 
             try {
-                const response = await fetch(`${BACKEND_URL}/api/search?q=${encodeURIComponent(query)}`, { signal: controller.signal });
+                const response = await fetch(`${BACKEND_URL}/api/search?q=${encodeURIComponent(query)}&page=1`, { signal: controller.signal });
                 clearTimeout(timeoutId);
                 const results = await response.json();
                 isBackendLive = true;
@@ -1519,7 +1826,7 @@
 
                 heading.innerText = `🔍 Results for "${query}"`;
                 badge.innerText = `${results ? results.length : 0} items`;
-                renderResults(results);
+                renderResults(results, { query, page: 1 });
             } catch (err) {
                 clearTimeout(timeoutId);
                 console.error("Search error:", err);
@@ -1535,9 +1842,11 @@
         }
 
         // ════════════════════════════════════════════════════════════
-        //  SINGLE VIDEO URL — optimistic playback
+        //  SINGLE VIDEO URL — PREVIEW ONLY (no auto-play)
+        //  Renders a card with "Play Now" / "Add to Queue" so the user
+        //  decides. Playback starts only on an explicit click.
         // ════════════════════════════════════════════════════════════
-        async function loadSingleVideo(url) {
+        async function showVideoPreview(url) {
             const videoId = extractVideoId(url);
             if (!videoId) return;
 
@@ -1545,37 +1854,108 @@
             const badge = document.getElementById('resultsBadge');
             const grid = document.getElementById('resultsGrid');
 
-            heading.innerHTML = `<i class="fa-solid fa-spinner fa-spin" style="color: var(--accent-color)"></i> Loading video...`;
+            heading.innerHTML = `<i class="fa-solid fa-spinner fa-spin" style="color: var(--accent-color)"></i> Loading video preview...`;
             badge.innerText = 'Video';
-
-            // Optimistically play immediately — no need to wait for metadata
-            const thumb = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
-            playNow(videoId, 'Loading video...', 'YouTube', thumb);
-            showToast('▶ Playing video from URL...');
+            grid.innerHTML = `
+                <div class="loading-state">
+                    <i class="fa-solid fa-circle-notch fa-spin"></i>
+                    <p>Fetching video details...</p>
+                </div>`;
             scrollToSection('resultsSection');
 
-            try {
-                const res = await fetch(`${BACKEND_URL}/api/search?q=${encodeURIComponent(url)}`);
-                const results = await res.json();
-                isBackendLive = true;
+            const fallbackThumb = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
 
-                if (Array.isArray(results) && results.length > 0) {
-                    const item = results[0];
-                    heading.innerText = `🎬 Loaded video`;
-                    badge.innerText = '1 item';
-                    renderResults(results);
-                    // Update now-playing metadata with real title/uploader
-                    updateNowPlayingUI(item.title, item.uploader, item.thumbnail);
-                    currentVideo = { id: item.id, title: item.title, uploader: item.uploader, thumbnail: item.thumbnail };
-                } else {
-                    throw new Error('No metadata');
-                }
-            } catch (err) {
-                console.error('Video metadata error:', err);
-                heading.innerText = `🎬 Playing video`;
+            try {
+                const res = await fetch(`${BACKEND_URL}/api/resolve?url=${encodeURIComponent(url)}`);
+                const data = await res.json();
+                isBackendLive = true;
+                if (data && data.error) throw new Error(data.error);
+                renderVideoPreviewCard({
+                    id: data.id || videoId,
+                    title: data.title || 'YouTube Video',
+                    uploader: data.uploader || 'YouTube',
+                    duration: data.duration,
+                    thumbnail: data.thumbnail || fallbackThumb,
+                    has_playlist: data.has_playlist,
+                    playlist_url: url,
+                });
+                heading.innerText = `🎬 Video preview`;
                 badge.innerText = '1 item';
-                renderResults([{ id: videoId, title: 'YouTube Video', uploader: 'YouTube', duration: null, thumbnail: thumb }]);
+            } catch (err) {
+                console.error('Video preview error:', err);
+                renderVideoPreviewCard({
+                    id: videoId,
+                    title: 'YouTube Video',
+                    uploader: 'YouTube',
+                    duration: null,
+                    thumbnail: fallbackThumb,
+                    has_playlist: isPlaylistUrl(url),
+                    playlist_url: url,
+                });
+                heading.innerText = `🎬 Video preview`;
+                badge.innerText = '1 item';
             }
+        }
+
+        function renderVideoPreviewCard(item) {
+            const grid = document.getElementById('resultsGrid');
+            grid.innerHTML = '';
+
+            const card = document.createElement('div');
+            card.className = 'url-preview-card';
+
+            const thumb = document.createElement('img');
+            thumb.className = 'up-thumb';
+            thumb.src = item.thumbnail;
+            thumb.alt = 'video thumbnail';
+
+            const info = document.createElement('div');
+            info.className = 'up-info';
+
+            const badge = document.createElement('span');
+            badge.className = 'up-badge';
+            badge.innerText = item.duration
+                ? `▶ VIDEO • ${formatTime(item.duration)}`
+                : '▶ VIDEO';
+
+            const title = document.createElement('div');
+            title.className = 'up-title';
+            title.textContent = item.title;
+
+            const meta = document.createElement('div');
+            meta.className = 'up-meta';
+            meta.textContent = `by ${item.uploader}`;
+
+            const actions = document.createElement('div');
+            actions.className = 'up-actions';
+
+            const playBtn = document.createElement('button');
+            playBtn.className = 'btn btn-primary';
+            playBtn.innerHTML = '<i class="fa-solid fa-play"></i> Play Now';
+            playBtn.onclick = () => {
+                playNow(item.id, item.title, item.uploader, item.thumbnail);
+                showToast(`Playing "${item.title.substring(0, 25)}..."`);
+            };
+
+            const queueBtn = document.createElement('button');
+            queueBtn.className = 'btn btn-secondary';
+            queueBtn.innerHTML = '<i class="fa-solid fa-plus"></i> Add to Queue';
+            queueBtn.onclick = () => addToQueue(item.id, item.title, item.uploader, item.thumbnail);
+
+            actions.append(playBtn, queueBtn);
+
+            // If the pasted URL also contains a playlist, offer to load it
+            if (item.has_playlist && item.playlist_url) {
+                const plBtn = document.createElement('button');
+                plBtn.className = 'btn btn-secondary';
+                plBtn.innerHTML = '<i class="fa-solid fa-list"></i> Load Playlist';
+                plBtn.onclick = () => loadPlaylist(item.playlist_url);
+                actions.appendChild(plBtn);
+            }
+
+            info.append(badge, title, meta, actions);
+            card.append(thumb, info);
+            grid.appendChild(card);
         }
 
         // ════════════════════════════════════════════════════════════
@@ -1736,16 +2116,58 @@
         }
 
         // ════════════════════════════════════════════════════════════
-        //  RESULT RENDERING (songs)
+        //  RESULT RENDERING (songs) — with pagination + refine chips
         // ════════════════════════════════════════════════════════════
-        function renderResults(results) {
+        let currentQuery = '';
+        let currentPage = 1;
+        let allResults = [];
+        let lastResultCount = 0;
+
+        function renderSkeleton(count = 8) {
             const grid = document.getElementById('resultsGrid');
             grid.innerHTML = '';
+            for (let i = 0; i < count; i++) {
+                const s = document.createElement('div');
+                s.className = 'skeleton-card';
+                s.innerHTML = `
+                    <div class="skeleton-thumb"></div>
+                    <div class="skeleton-line"></div>
+                    <div class="skeleton-line short"></div>
+                    <div class="skeleton-line tiny"></div>`;
+                grid.appendChild(s);
+            }
+        }
+
+        function renderResults(results, { append = false, query = '', page = 1 } = {}) {
+            const grid = document.getElementById('resultsGrid');
+
+            if (!append) {
+                grid.innerHTML = '';
+                allResults = [];
+            }
+
             if (!results || results.length === 0) {
-                grid.innerHTML = '<p style="color: var(--text-muted); grid-column: 1/-1; text-align: center; padding: 40px;">No results found. Try another search term!</p>';
+                if (!append) {
+                    grid.innerHTML = '<p style="color: var(--text-muted); grid-column: 1/-1; text-align: center; padding: 40px;">No results found. Try another search term!</p>';
+                }
+                // Remove load-more if no more
+                grid.querySelectorAll('.load-more-row').forEach(el => el.remove());
                 return;
             }
+
+            allResults = allResults.concat(results);
+            lastResultCount = results.length;
+
+            // Remove any existing load-more / refine before appending
+            grid.querySelectorAll('.load-more-row, .refine-chips').forEach(el => el.remove());
+
+            const seenIds = new Set();
+            const fragment = document.createDocumentFragment();
+
             results.forEach(item => {
+                if (seenIds.has(item.id)) return;
+                seenIds.add(item.id);
+
                 const card = document.createElement('div');
                 card.className = 'song-card';
 
@@ -1756,6 +2178,7 @@
                 thumb.className = 'song-thumb';
                 thumb.src = item.thumbnail;
                 thumb.alt = 'thumb';
+                thumb.loading = 'lazy';
                 thumbWrapper.appendChild(thumb);
 
                 if (item.duration) {
@@ -1797,8 +2220,72 @@
                 card.appendChild(uploader);
                 card.appendChild(actions);
 
-                grid.appendChild(card);
+                fragment.appendChild(card);
             });
+
+            grid.appendChild(fragment);
+
+            // Refine chips (only for the initial page of a text search)
+            if (query && page === 1) {
+                loadRefineChips(query);
+            }
+
+            // Load-more button if we got a full page
+            if (results.length >= 20) {
+                const moreRow = document.createElement('div');
+                moreRow.className = 'load-more-row';
+                const moreBtn = document.createElement('button');
+                moreBtn.className = 'load-more-btn';
+                moreBtn.innerHTML = '<i class="fa-solid fa-arrow-down"></i> Load More';
+                moreBtn.onclick = () => loadMoreResults(query, page + 1, moreBtn);
+                moreRow.appendChild(moreBtn);
+                grid.appendChild(moreRow);
+            }
+        }
+
+        async function loadMoreResults(query, page, btn) {
+            if (!query) return;
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Loading...';
+
+            try {
+                const res = await fetch(`${BACKEND_URL}/api/search?q=${encodeURIComponent(query)}&page=${page}`);
+                const results = await res.json();
+                if (Array.isArray(results) && results.length > 0) {
+                    renderResults(results, { append: true, query, page });
+                    document.getElementById('resultsBadge').innerText = `${allResults.length} items`;
+                } else {
+                    btn.parentElement.remove();
+                }
+            } catch (e) {
+                console.error('Load more error:', e);
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fa-solid fa-arrow-down"></i> Load More';
+            }
+        }
+
+        async function loadRefineChips(query) {
+            try {
+                const res = await fetch(`${BACKEND_URL}/api/refine?q=${encodeURIComponent(query)}`);
+                const chips = await res.json();
+                if (!Array.isArray(chips) || chips.length === 0) return;
+
+                const grid = document.getElementById('resultsGrid');
+                const row = document.createElement('div');
+                row.className = 'refine-chips';
+                chips.forEach(c => {
+                    const chip = document.createElement('span');
+                    chip.className = 'refine-chip';
+                    chip.textContent = c;
+                    chip.onclick = () => {
+                        document.getElementById('searchInput').value = c;
+                        document.getElementById('clearBtn').style.display = 'inline-block';
+                        searchYouTube(c, true);
+                    };
+                    row.appendChild(chip);
+                });
+                grid.appendChild(row);
+            } catch (e) { /* non-critical */ }
         }
 
         function escapeHtml(str) {
@@ -1826,57 +2313,130 @@
             recentSearches = [];
         }
 
+        let suggestTimer = null;
+        let suggestFetchId = 0;   // guard against out-of-order responses
+        let lastSuggestQuery = '';
+
         function saveRecentSearch(q) {
             if (!q || q.length < 2) return;
             if (isPlaylistUrl(q) || isVideoUrl(q)) return;
-            recentSearches = [q, ...recentSearches.filter(s => s !== q)].slice(0, 6);
+            recentSearches = [q, ...recentSearches.filter(s => s !== q)].slice(0, 8);
             try {
                 localStorage.setItem('yt_recent_searches', JSON.stringify(recentSearches));
             } catch (e) { /* storage may be unavailable */ }
         }
 
-        function showSuggestions() {
+        async function fetchYouTubeSuggestions(q) {
+            const fetchId = ++suggestFetchId;
+            try {
+                const res = await fetch(`${BACKEND_URL}/api/suggest?q=${encodeURIComponent(q)}`);
+                const data = await res.json();
+                if (fetchId !== suggestFetchId) return []; // stale
+                return Array.isArray(data) ? data : [];
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function renderSuggestionBox(items, showRecentLabel) {
             const box = document.getElementById('searchSuggestions');
-            const input = document.getElementById('searchInput');
-            const val = input.value.trim().toLowerCase();
             if (!box) return;
             box.innerHTML = '';
-
-            let items = [];
-            if (val.length === 0) {
-                items = recentSearches;
-            } else {
-                items = recentSearches.filter(s => s.toLowerCase().includes(val)).slice(0, 6);
-            }
 
             if (items.length === 0) {
                 box.classList.remove('show');
                 return;
             }
 
-            if (val.length === 0) {
+            if (showRecentLabel) {
                 const label = document.createElement('div');
                 label.className = 'suggestion-label';
-                label.innerText = 'Recent searches';
+                label.style.display = 'flex';
+                label.style.justifyContent = 'space-between';
+                label.style.alignItems = 'center';
+                label.innerHTML = `<span>Recent searches</span>`;
+
+                const clearAll = document.createElement('span');
+                clearAll.textContent = 'Clear all';
+                clearAll.style.cssText = 'cursor:pointer;color:var(--accent-color);font-size:0.7rem;text-transform:none;letter-spacing:0;';
+                clearAll.onmousedown = (e) => {
+                    e.preventDefault();
+                    recentSearches = [];
+                    try { localStorage.removeItem('yt_recent_searches'); } catch (err) {}
+                    hideSuggestions();
+                };
+                label.appendChild(clearAll);
                 box.appendChild(label);
             }
 
+            const input = document.getElementById('searchInput');
             items.forEach(term => {
                 const item = document.createElement('div');
                 item.className = 'suggestion-item';
-                item.innerHTML = `<i class="fa-solid fa-clock-rotate-left"></i> <span></span>`;
+                item.innerHTML = `<i class="fa-solid fa-magnifying-glass"></i> <span></span>`;
                 item.querySelector('span').textContent = term;
                 item.onmousedown = (e) => {
-                    // mousedown (not click) so it fires before the input's blur
                     e.preventDefault();
                     input.value = term;
                     document.getElementById('clearBtn').style.display = 'inline-block';
-                    box.classList.remove('show');
+                    hideSuggestions();
                     searchYouTube(term, true);
                 };
+
+                // Per-item delete X (only for recent searches)
+                if (showRecentLabel) {
+                    const del = document.createElement('span');
+                    del.className = 'del-x';
+                    del.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+                    del.onmousedown = (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        recentSearches = recentSearches.filter(s => s !== term);
+                        try { localStorage.setItem('yt_recent_searches', JSON.stringify(recentSearches)); } catch (err) {}
+                        showSuggestions();
+                    };
+                    item.appendChild(del);
+                }
+
                 box.appendChild(item);
             });
             box.classList.add('show');
+        }
+
+        function showSuggestions() {
+            const input = document.getElementById('searchInput');
+            const val = input.value.trim();
+            if (!val) {
+                // Empty input → show recent searches immediately
+                renderSuggestionBox(recentSearches, true);
+                lastSuggestQuery = '';
+                return;
+            }
+
+            // If it's a URL, don't fetch suggestions (pointless)
+            if (isPlaylistUrl(val) || isVideoUrl(val)) {
+                hideSuggestions();
+                return;
+            }
+
+            // Instant local match so the dropdown feels responsive
+            const localMatches = recentSearches
+                .filter(s => s.toLowerCase().includes(val.toLowerCase()))
+                .slice(0, 4);
+            renderSuggestionBox(localMatches, false);
+
+            // Debounced fetch of real YouTube suggestions
+            if (val === lastSuggestQuery) return;
+            if (suggestTimer) clearTimeout(suggestTimer);
+            suggestTimer = setTimeout(async () => {
+                lastSuggestQuery = val;
+                const ytSuggestions = await fetchYouTubeSuggestions(val);
+                // Merge: YouTube suggestions first, then deduped locals
+                const merged = [...new Set([...ytSuggestions, ...localMatches])].slice(0, 10);
+                if (document.getElementById('searchInput').value.trim() === val) {
+                    renderSuggestionBox(merged, false);
+                }
+            }, 220);
         }
 
         function hideSuggestions() {
@@ -1890,11 +2450,14 @@
         function playNow(id, title, uploader, thumbnail) {
             currentVideo = { id, title, uploader, thumbnail };
             history.push(currentVideo);
+            // Cap history so it doesn't grow unbounded
+            if (history.length > 100) history = history.slice(-100);
 
             if (isPlayerReady && ytPlayer) {
                 ytPlayer.loadVideoById(id);
             }
             updateNowPlayingUI(title, uploader, thumbnail);
+            persistQueue();
         }
 
         function updateNowPlayingUI(title, uploader, thumbnail) {
@@ -1913,13 +2476,47 @@
                     const thumb = `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
                     updateNowPlayingUI(title, author, thumb);
                     currentVideo = { id, title, uploader: author, thumbnail: thumb };
+                    persistQueue();  // keep "now playing" in sync across reloads
                 }
             }
+        }
+
+        // ════════════════════════════════════════════════════════════
+        //  QUEUE — drag-to-reorder + localStorage persistence
+        // ════════════════════════════════════════════════════════════
+        let dragSrcIndex = null;
+
+        function persistQueue() {
+            try {
+                localStorage.setItem('yt_queue', JSON.stringify(queue));
+                if (currentVideo) {
+                    localStorage.setItem('yt_current_video', JSON.stringify(currentVideo));
+                }
+            } catch (e) { /* storage quota / private mode */ }
+        }
+
+        function restoreQueue() {
+            try {
+                const savedQueue = JSON.parse(localStorage.getItem('yt_queue') || '[]');
+                if (Array.isArray(savedQueue) && savedQueue.length > 0) {
+                    queue = savedQueue;
+                }
+                const savedCurrent = JSON.parse(localStorage.getItem('yt_current_video') || 'null');
+                if (savedCurrent && savedCurrent.id) {
+                    currentVideo = savedCurrent;
+                    updateNowPlayingUI(savedCurrent.title, savedCurrent.uploader, savedCurrent.thumbnail);
+                    if (isPlayerReady && ytPlayer) {
+                        // Don't auto-play on refresh, just cue it
+                        ytPlayer.cueVideoById(savedCurrent.id);
+                    }
+                }
+            } catch (e) { /* ignore */ }
         }
 
         function addToQueue(id, title, uploader, thumbnail) {
             queue.push({ id, title, uploader, thumbnail });
             renderQueue();
+            persistQueue();
             showToast(`Added "${title.substring(0, 25)}..." to queue`);
         }
 
@@ -1929,17 +2526,25 @@
 
             if (queue.length === 0) {
                 list.innerHTML = `<p style="color: var(--text-muted); text-align: center; margin-top: 20px; font-size: 0.9rem;">Queue is empty. Search and add songs!</p>`;
+                persistQueue();
                 return;
             }
             list.innerHTML = '';
             queue.forEach((item, index) => {
                 const div = document.createElement('div');
                 div.className = 'queue-item';
+                div.draggable = true;
+                div.dataset.index = index;
+
+                const handle = document.createElement('span');
+                handle.className = 'drag-handle';
+                handle.innerHTML = '<i class="fa-solid fa-grip-vertical"></i>';
 
                 const thumb = document.createElement('img');
                 thumb.className = 'queue-thumb';
                 thumb.src = item.thumbnail;
                 thumb.alt = 'thumb';
+                thumb.loading = 'lazy';
 
                 const info = document.createElement('div');
                 info.className = 'queue-info';
@@ -1964,29 +2569,67 @@
                     removeFromQueue(index);
                 };
 
+                div.appendChild(handle);
                 div.appendChild(thumb);
                 div.appendChild(info);
                 div.appendChild(removeBtn);
 
+                // Drag events
+                div.addEventListener('dragstart', (e) => {
+                    dragSrcIndex = index;
+                    div.classList.add('dragging');
+                    e.dataTransfer.effectAllowed = 'move';
+                });
+                div.addEventListener('dragend', () => {
+                    div.classList.remove('dragging');
+                    list.querySelectorAll('.queue-item').forEach(el => el.classList.remove('drag-over'));
+                });
+                div.addEventListener('dragover', (e) => {
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = 'move';
+                    div.classList.add('drag-over');
+                });
+                div.addEventListener('dragleave', () => {
+                    div.classList.remove('drag-over');
+                });
+                div.addEventListener('drop', (e) => {
+                    e.preventDefault();
+                    div.classList.remove('drag-over');
+                    if (dragSrcIndex === null || dragSrcIndex === index) return;
+                    const moved = queue.splice(dragSrcIndex, 1)[0];
+                    queue.splice(index, 0, moved);
+                    dragSrcIndex = null;
+                    renderQueue();
+                    persistQueue();
+                });
+
                 div.onclick = () => playFromQueue(index);
                 list.appendChild(div);
             });
+
+            renderUpNextStrip();
         }
 
         function playFromQueue(index) {
             const song = queue.splice(index, 1)[0];
             renderQueue();
+            persistQueue();
             playNow(song.id, song.title, song.uploader, song.thumbnail);
         }
 
         function removeFromQueue(index) {
             queue.splice(index, 1);
             renderQueue();
+            persistQueue();
         }
 
         function clearQueue() {
+            if (queue.length === 0) return;
+            if (!confirm(`Clear all ${queue.length} tracks from the queue?`)) return;
             queue = [];
             renderQueue();
+            persistQueue();
+            showToast("Queue cleared");
         }
 
         function shuffleQueue() {
@@ -1995,6 +2638,7 @@
                 [queue[i], queue[j]] = [queue[j], queue[i]];
             }
             renderQueue();
+            persistQueue();
             showToast("Queue shuffled!");
         }
 
@@ -2019,9 +2663,21 @@
                     const currentUploader = currentVideo ? (currentVideo.uploader || currentVideo.author || '') : '';
                     const response = await fetch(`${BACKEND_URL}/api/related?title=${encodeURIComponent(currentTitle)}&id=${encodeURIComponent(currentId)}&uploader=${encodeURIComponent(currentUploader)}`);
                     const recs = await response.json();
-                    if (recs && recs.length > 0) {
-                        const rec = recs[Math.floor(Math.random() * recs.length)];
-                        playNow(rec.id, rec.title, rec.uploader, rec.thumbnail);
+                    if (Array.isArray(recs) && recs.length > 0) {
+                        // Recommendations are already relevance-ranked by the backend.
+                        // Play the TOP-ranked one (not a random pick) so autoplay
+                        // stays on-topic. Queue the rest so subsequent tracks
+                        // continue the relevant streak.
+                        const [top, ...rest] = recs;
+                        const alreadyQueued = new Set(queue.map(q => q.id));
+                        rest.forEach(r => {
+                            if (!alreadyQueued.has(r.id) && r.id !== top.id) {
+                                queue.push({ id: r.id, title: r.title, uploader: r.uploader, thumbnail: r.thumbnail });
+                                alreadyQueued.add(r.id);
+                            }
+                        });
+                        renderQueue();
+                        playNow(top.id, top.title, top.uploader, top.thumbnail);
                     }
                 } catch (err) {
                     console.error("Error fetching recommended video:", err);
@@ -2116,6 +2772,110 @@
             const mins = Math.floor(seconds / 60);
             const secs = Math.floor(seconds % 60);
             return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+        }
+
+        // ════════════════════════════════════════════════════════════
+        //  PLAYBACK SPEED
+        // ════════════════════════════════════════════════════════════
+        function toggleRateMenu(e) {
+            e.stopPropagation();
+            document.getElementById('rateMenu').classList.toggle('show');
+        }
+
+        function setPlaybackRate(rate) {
+            if (ytPlayer && ytPlayer.setPlaybackRate) {
+                ytPlayer.setPlaybackRate(rate);
+            }
+            document.getElementById('rateBtn').innerText = rate + '×';
+            document.querySelectorAll('#rateMenu button').forEach(b => {
+                b.classList.toggle('active', parseFloat(b.dataset.rate) === rate);
+            });
+            document.getElementById('rateMenu').classList.remove('show');
+            try { localStorage.setItem('yt_rate', String(rate)); } catch (e) {}
+            showToast(`Playback speed: ${rate}×`);
+        }
+
+        document.addEventListener('click', (e) => {
+            const menu = document.getElementById('rateMenu');
+            const wrap = e.target.closest('.rate-menu-wrap');
+            if (menu && !wrap) menu.classList.remove('show');
+        });
+
+        // ════════════════════════════════════════════════════════════
+        //  KEYBOARD SHORTCUTS
+        //   Space    → play/pause
+        //   ← / →    → seek 5s
+        //   Shift+←/→ → prev/next track
+        //   M        → mute
+        //   /        → focus search
+        //   Esc      → close menus/suggestions
+        // ════════════════════════════════════════════════════════════
+        function initKeyboardShortcuts() {
+            document.addEventListener('keydown', (e) => {
+                const tag = (e.target.tagName || '').toLowerCase();
+                const isTyping = tag === 'input' || tag === 'textarea' || e.target.isContentEditable;
+                if (isTyping) return;
+                if (!ytPlayer) return;
+
+                switch (e.key) {
+                    case ' ':
+                        e.preventDefault();
+                        togglePlay();
+                        break;
+                    case 'ArrowLeft':
+                        if (e.shiftKey) { playPrev(); }
+                        else if (ytPlayer.getCurrentTime) {
+                            ytPlayer.seekTo(Math.max(0, ytPlayer.getCurrentTime() - 5), true);
+                        }
+                        break;
+                    case 'ArrowRight':
+                        if (e.shiftKey) { playNext(); }
+                        else if (ytPlayer.getCurrentTime) {
+                            ytPlayer.seekTo(ytPlayer.getCurrentTime() + 5, true);
+                        }
+                        break;
+                    case 'm': case 'M':
+                        toggleMute();
+                        break;
+                    case '/':
+                        e.preventDefault();
+                        document.getElementById('searchInput').focus();
+                        break;
+                    case 'Escape':
+                        document.getElementById('rateMenu').classList.remove('show');
+                        hideSuggestions();
+                        break;
+                }
+            });
+        }
+
+        // ════════════════════════════════════════════════════════════
+        //  "UP NEXT" PREVIEW STRIP (bottom of queue panel)
+        // ════════════════════════════════════════════════════════════
+        function renderUpNextStrip() {
+            // Remove any existing strip
+            const existing = document.querySelector('.upnext-strip');
+            if (existing) existing.remove();
+            if (queue.length === 0) return;
+
+            const panel = document.getElementById('rightPanel');
+            if (!panel) return;
+
+            const strip = document.createElement('div');
+            strip.className = 'upnext-strip';
+            strip.innerHTML = '<div class="upnext-title">⏭️ Up Next</div>';
+
+            queue.slice(0, 3).forEach((item, idx) => {
+                const mini = document.createElement('div');
+                mini.className = 'upnext-mini';
+                mini.innerHTML = `
+                    <img src="${escapeHtml(item.thumbnail)}" alt="thumb" loading="lazy">
+                    <div class="upnext-text">${escapeHtml(item.title)}</div>`;
+                mini.onclick = () => playFromQueue(idx);
+                strip.appendChild(mini);
+            });
+
+            panel.appendChild(strip);
         }
 
         function showToast(msg) {
@@ -2241,7 +3001,7 @@
                     if (isPlaylistUrl(q)) {
                         loadPlaylist(q);
                     } else if (isVideoUrl(q)) {
-                        loadSingleVideo(q);
+                        showVideoPreview(q);
                     } else {
                         searchYouTube(q, true);
                     }
@@ -2371,7 +3131,10 @@
             const searchInputEl = document.getElementById('searchInput');
             if (!searchInputEl) return;
             searchInputEl.addEventListener('focus', showSuggestions);
-            searchInputEl.addEventListener('input', showSuggestions);
+            searchInputEl.addEventListener('input', (e) => {
+                showSuggestions();
+                checkInputState(e);   // handles paste + typed URL previews
+            });
             searchInputEl.addEventListener('blur', () => setTimeout(hideSuggestions, 150));
             searchInputEl.addEventListener('keydown', (e) => {
                 if (e.key === 'Escape') hideSuggestions();

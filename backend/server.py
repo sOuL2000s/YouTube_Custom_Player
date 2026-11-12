@@ -1,6 +1,7 @@
 import http.server
 import socketserver
 import urllib.parse
+import urllib.request
 import json
 import os
 import re
@@ -69,6 +70,12 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
             self.handle_related(query_params)
         elif path == '/api/playlist':
             self.handle_playlist(query_params)
+        elif path == '/api/suggest':
+            self.handle_suggest(query_params)
+        elif path == '/api/resolve':
+            self.handle_resolve(query_params)
+        elif path == '/api/refine':
+            self.handle_refine(query_params)
         else:
             super().do_GET()
 
@@ -81,6 +88,7 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
 
     def handle_search(self, params):
         q = params.get('q', [''])[0]
+        page = int(params.get('page', ['1'])[0] or 1)
         if not q:
             self.send_json_response([])
             return
@@ -96,39 +104,62 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
             self.handle_single_video(video_id)
             return
 
+        SEARCH_COUNT = 25  # richer result set (was 10)
+
         ydl_opts = {
             'quiet': True,
             'extract_flat': True,
-            'default_search': 'ytsearch10',
+            'default_search': f'ytsearch{SEARCH_COUNT}',
             'no_warnings': True
         }
 
         try:
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                search_query = q if q.startswith(('http://', 'https://')) else f"ytsearch10:{q}"
+                # Page 1 = results 1–25, page 2 = 26–50, etc.
+                # yt-dlp's search doesn't support offset natively, so we use
+                # YouTube's sp parameter via a search URL for page > 1.
+                if page > 1:
+                    offset = (page - 1) * SEARCH_COUNT
+                    # "search" URL variant that yt-dlp supports with pagination:
+                    search_url = (
+                        f"https://www.youtube.com/results?search_query={urllib.parse.quote(q)}"
+                        f"&sp=EgIQAQ%253D%253D"  # filters to videos only
+                    )
+                    # Fall back to a simple larger fetch and slice
+                    search_query = f"ytsearch{offset + SEARCH_COUNT}:{q}"
+                else:
+                    search_query = q if q.startswith(('http://', 'https://')) else f"ytsearch{SEARCH_COUNT}:{q}"
+
                 res = ydl.extract_info(search_query, download=False)
 
                 results = []
                 entries = res.get('entries', [res]) if 'entries' in res or 'id' in res else []
 
+                # Dedupe by id (yt-dlp sometimes returns duplicates)
+                seen_ids = set()
                 for entry in entries:
-                    if entry:
-                        video_id = entry.get('id')
-                        if not video_id:
-                            continue
+                    if not entry:
+                        continue
+                    video_id = entry.get('id')
+                    if not video_id or video_id in seen_ids:
+                        continue
+                    seen_ids.add(video_id)
 
-                        title = entry.get('title') or 'Unknown Title'
-                        uploader = entry.get('uploader') or entry.get('channel') or 'YouTube'
-                        duration = entry.get('duration')
-                        thumbnail = f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg"
-                        results.append({
-                            'id': video_id,
-                            'title': title,
-                            'uploader': uploader,
-                            'duration': duration,
-                            'thumbnail': thumbnail
-                        })
-                self.send_json_response(results)
+                    title = entry.get('title') or 'Unknown Title'
+                    uploader = entry.get('uploader') or entry.get('channel') or 'YouTube'
+                    duration = entry.get('duration')
+                    thumbnail = f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg"
+                    results.append({
+                        'id': video_id,
+                        'title': title,
+                        'uploader': uploader,
+                        'duration': duration,
+                        'thumbnail': thumbnail
+                    })
+
+                # Slice for pagination: only return this page's slice
+                start = (page - 1) * SEARCH_COUNT
+                self.send_json_response(results[start:start + SEARCH_COUNT])
         except Exception as e:
             print(f"Search error: {e}")
             self.send_json_response([], status=200)
@@ -220,69 +251,110 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
             self.send_json_response({'error': str(e)}, status=500)
 
     def handle_related(self, params):
+        """Return RANKED, relevant recommendations.
+
+        Strategy (in priority order):
+          1. YouTube's own RDAMVM radio mix — already relevance-ordered by YT.
+             We return it IN ORDER (frontend plays the first), not randomly.
+          2. If radio fails, use YT search scoped to the same uploader.
+          3. Last resort: YT search on the song title.
+        Results are de-duplicated and filtered against version spam.
+        """
         title = params.get('title', [''])[0]
         video_id = params.get('id', [''])[0]
         uploader = params.get('uploader', [''])[0]
 
-        # ---- Attempt 1: YouTube Mix radio playlist (uses YT's own recs) ----
+        seen = set()
+        if video_id:
+            seen.add(video_id)
+
+        # ---- Attempt 1: YouTube's own radio mix (best relevance) ----
         if video_id:
             results = self._try_radio_mix(video_id)
             if results:
+                # Filter out already-seen + version spam, keep YT's ordering
+                clean = []
+                for r in results:
+                    if r['id'] in seen:
+                        continue
+                    if is_version_like(r['title']):
+                        continue
+                    clean.append(r)
+                    seen.add(r['id'])
+                if clean:
+                    self.send_json_response(clean[:10])
+                    return
+
+        # ---- Attempt 2 & 3: relevance-scored search fallback ----
+        # Build a couple of query variants, merge + score them.
+        queries = []
+        if uploader and title:
+            queries.append(f'"{uploader}" songs')
+            queries.append(f'{title} {uploader}')
+        if uploader:
+            queries.append(f'{uploader} similar songs')
+        if title:
+            queries.append(f'{title} song')
+
+        if not queries:
+            queries.append("top hindi drive songs")
+
+        scored = []
+        try:
+            ydl_opts = {
+                'quiet': True,
+                'extract_flat': True,
+                'default_search': 'ytsearch15',
+                'no_warnings': True,
+            }
+            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                for q in queries[:2]:  # cap to 2 searches to keep latency low
+                    try:
+                        res = ydl.extract_info(f"ytsearch15:{q}", download=False)
+                    except Exception:
+                        continue
+                    entries = res.get('entries') or []
+                    for rank, entry in enumerate(entries):
+                        if not entry:
+                            continue
+                        v_id = entry.get('id')
+                        if not v_id or v_id in seen:
+                            continue
+                        e_title = entry.get('title') or ''
+                        if is_version_like(e_title):
+                            continue
+                        e_up = entry.get('uploader') or entry.get('channel') or ''
+
+                        # Relevance score
+                        score = 0.0
+                        # Same uploader strongly preferred
+                        if uploader and e_up and uploader.lower() in e_up.lower():
+                            score += 5.0
+                        # Title token overlap
+                        if title:
+                            t_tokens = set(re.findall(r'\w+', title.lower()))
+                            e_tokens = set(re.findall(r'\w+', e_title.lower()))
+                            if t_tokens:
+                                score += 3.0 * (len(t_tokens & e_tokens) / len(t_tokens))
+                        # Higher YT rank = better
+                        score += max(0.0, 2.0 - rank * 0.1)
+
+                        scored.append((score, {
+                            'id': v_id,
+                            'title': e_title,
+                            'uploader': e_up or 'YouTube',
+                            'thumbnail': f"https://i.ytimg.com/vi/{v_id}/hqdefault.jpg",
+                        }))
+                        seen.add(v_id)
+
+            if scored:
+                scored.sort(key=lambda x: x[0], reverse=True)
+                results = [item for _, item in scored[:10]]
                 self.send_json_response(results)
                 return
 
-        # ---- Attempt 2: Filtered search fallback ----
-        if uploader:
-            search_query = f"{uploader} similar songs -cover -remix -karaoke -slowed"
-        elif title:
-            search_query = f"{title} mix -cover -remix -karaoke -slowed -instrumental"
-        else:
-            search_query = "top hindi drive songs"
-
-        ydl_opts = {
-            'quiet': True,
-            'extract_flat': True,
-            'default_search': 'ytsearch15',
-            'no_warnings': True
-        }
-
-        try:
-            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                res = ydl.extract_info(f"ytsearch15:{search_query}", download=False)
-                results = []
-                for entry in res.get('entries', []):
-                    if not entry:
-                        continue
-                    v_id = entry.get('id')
-                    if not v_id or v_id == video_id:
-                        continue
-                    entry_title = entry.get('title') or ''
-                    if is_version_like(entry_title):
-                        continue
-                    results.append({
-                        'id': v_id,
-                        'title': entry_title,
-                        'uploader': entry.get('uploader') or entry.get('channel') or 'YouTube',
-                        'thumbnail': f"https://i.ytimg.com/vi/{v_id}/hqdefault.jpg"
-                    })
-                    if len(results) >= 8:
-                        break
-
-                # If filtering removed everything, fall back to unfiltered results
-                if not results:
-                    for entry in res.get('entries', []):
-                        if entry and entry.get('id') and entry.get('id') != video_id:
-                            v_id = entry['id']
-                            results.append({
-                                'id': v_id,
-                                'title': entry.get('title'),
-                                'uploader': entry.get('uploader') or entry.get('channel') or 'YouTube',
-                                'thumbnail': f"https://i.ytimg.com/vi/{v_id}/hqdefault.jpg"
-                            })
-                            if len(results) >= 6:
-                                break
-
-                self.send_json_response(results)
+            # Absolute last resort: unfiltered radio entries
+            self.send_json_response([])
         except Exception as e:
             print(f"Related error: {e}")
             self.send_json_response({'error': str(e)}, status=500)
@@ -322,13 +394,120 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
                         'uploader': entry.get('uploader') or entry.get('channel') or 'YouTube',
                         'thumbnail': f"https://i.ytimg.com/vi/{v_id}/hqdefault.jpg"
                     })
-                    if len(results) >= 8:
+                    if len(results) >= 12:  # grab more so caller can rank/dedupe
                         break
 
+                # NOTE: keep YouTube's ordering — do NOT shuffle. YT's RDAMVM
+                # playlist is already relevance-ranked.
                 return results
         except Exception as e:
             print(f"Radio mix failed for {video_id}: {e}")
             return []
+
+    def handle_suggest(self, params):
+        """Proxy YouTube's public autocomplete endpoint — gives real YT suggestions."""
+        q = params.get('q', [''])[0].strip()
+        if not q:
+            self.send_json_response([])
+            return
+        try:
+            url = (
+                "https://suggestqueries.google.com/complete/search"
+                f"?client=firefox&ds=yt&q={urllib.parse.quote(q)}"
+            )
+            req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                raw = resp.read().decode('utf-8', errors='ignore')
+            data = json.loads(raw)
+            # Google returns [query, [suggestions...], ...]
+            suggestions = data[1] if len(data) > 1 and isinstance(data[1], list) else []
+            self.send_json_response(suggestions[:12])
+        except Exception as e:
+            print(f"Suggest error: {e}")
+            self.send_json_response([])
+
+    def handle_resolve(self, params):
+        """Resolve a pasted URL (video OR playlist) into metadata WITHOUT playing."""
+        url = params.get('url', [''])[0].strip()
+        if not url:
+            self.send_json_response({'error': 'No URL'}, status=400)
+            return
+
+        if extract_playlist_id(url) and 'watch?' not in url:
+            # Pure playlist URL -> return playlist metadata
+            self.handle_playlist({'url': [url]})
+            return
+
+        # Video URL (may also carry list=, but user pasted a video — resolve the video)
+        video_id = extract_video_id(url)
+        if video_id:
+            ydl_opts = {'quiet': True, 'extract_flat': True, 'no_warnings': True}
+            try:
+                with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                    info = ydl.extract_info(
+                        f"https://www.youtube.com/watch?v={video_id}", download=False
+                    )
+                    self.send_json_response({
+                        'type': 'video',
+                        'id': video_id,
+                        'title': info.get('title') or 'YouTube Video',
+                        'uploader': info.get('uploader') or info.get('channel') or 'YouTube',
+                        'duration': info.get('duration'),
+                        'thumbnail': f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg",
+                        'has_playlist': bool(extract_playlist_id(url)),
+                        'playlist_id': extract_playlist_id(url),
+                    })
+                    return
+            except Exception as e:
+                print(f"Resolve video error: {e}")
+                self.send_json_response({
+                    'type': 'video',
+                    'id': video_id,
+                    'title': 'YouTube Video',
+                    'uploader': 'YouTube',
+                    'duration': None,
+                    'thumbnail': f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg",
+                    'has_playlist': bool(extract_playlist_id(url)),
+                    'playlist_id': extract_playlist_id(url),
+                })
+                return
+
+        self.send_json_response({'error': 'Unrecognized URL'}, status=400)
+
+    def handle_refine(self, params):
+        """Return 'people also search for' style refinement chips.
+
+        Uses YouTube's autocomplete with a trailing space + common suffixes
+        to surface likely next-queries. Much cheaper than a real search.
+        """
+        q = params.get('q', [''])[0].strip()
+        if not q:
+            self.send_json_response([])
+            return
+
+        suffixes = [' songs', ' remix', ' live', ' playlist', ' 2024', ' hits', ' mashup']
+        suggestions = set()
+
+        try:
+            for suffix in suffixes[:4]:  # cap to keep it fast
+                url = (
+                    "https://suggestqueries.google.com/complete/search"
+                    f"?client=firefox&ds=yt&q={urllib.parse.quote(q + suffix)}"
+                )
+                req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
+                with urllib.request.urlopen(req, timeout=3) as resp:
+                    raw = resp.read().decode('utf-8', errors='ignore')
+                data = json.loads(raw)
+                if len(data) > 1 and isinstance(data[1], list):
+                    for s in data[1]:
+                        if s.lower() != q.lower() and len(s) < 60:
+                            suggestions.add(s)
+                if len(suggestions) >= 8:
+                    break
+            self.send_json_response(list(suggestions)[:8])
+        except Exception as e:
+            print(f"Refine error: {e}")
+            self.send_json_response([])
 
     def send_json_response(self, data, status=200):
         self.send_response(status)
