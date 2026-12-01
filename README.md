@@ -1,88 +1,48 @@
-# 🎵 YouTube Custom Player & Queue
+# Tube — a YouTube-style player
 
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-Render-brightgreen?style=for-the-badge&logo=render)](https://youtube-custom-player.onrender.com/)
+A YouTube-like web app that plays **any** YouTube content through the official embedded player, with search, playlists, mixes, channels, a queue, autoplay and a persistent mini player. A small Python backend (yt-dlp) supplies metadata; the frontend is dependency-free ES modules.
 
-🔗 **Live Website:** [https://youtube-custom-player.onrender.com/](https://youtube-custom-player.onrender.com/)
+**What you can paste into the search box:** video links (watch, youtu.be, shorts, live, embed, music.youtube.com, clips, `&t=` timestamps), playlist and mix links (`PL…`, `RD…`, `OLAK5uy…`), channel links (`/@handle`, `/channel/UC…`, `/c/`, `/user/`), a bare 11-character video ID, a `@handle`, or normal search text.
 
-A sleek, modern, and lightweight YouTube Music Player web application built with a Python backend and a responsive HTML5/CSS3/JS frontend. This player allows you to search for songs, manage a playback queue, and enjoy a custom-themed interface without the clutter of the standard YouTube site.
+## Features
+- Search with type (videos / playlists / channels / live / Shorts), date, duration and sort filters; infinite scroll; suggestions; recent searches
+- Watch page: description with clickable timestamps and chapters, comments, speed control, up-next recommendations, theater mode
+- Playlists and mixes with pagination (hundreds of items), shuffle, loop (off / all / one), private/deleted items filtered out
+- Channel pages (Videos, Shorts, Live, Playlists) with banner and avatar
+- Queue with drag-and-drop, play next, saved videos, watch history
+- Persistent player: keeps playing while you browse (floating mini player), Media Session / media keys
+- Friendly handling of unplayable videos (embedding disabled, removed, age-restricted) with auto-skip and "Watch on YouTube"
+- Fallbacks: oEmbed metadata when yt-dlp is blocked; YouTube's own playlist player when a playlist can't be read
+- Keyboard shortcuts (press `?`), dark/light theme, responsive layout, reduced-motion support
+- Free-hosting friendly: wake-up overlay (with a tiny game) while a sleeping backend starts
 
-## ✨ Features
-
--   **Modern UI/UX:** A dark-themed, responsive interface designed for a premium music listening experience.
--   **YouTube Search:** Integrated search functionality to find any song or video directly from YouTube.
--   **Smart Queue Management:** Add songs to your queue, reorder them, and enjoy continuous playback.
--   **Related Recommendations:** Automatically fetches related songs based on what you're currently listening to.
--   **Custom Player Controls:** Full control over playback with play/pause, skip, previous, volume, and seek functionality.
--   **Quick Search Chips:** One-tap search for popular genres and moods (e.g., Lofi, Bollywood, Gaming, Chill).
--   **Mobile Friendly:** Responsive design that works great on both desktop and mobile devices.
--   **No API Key Required:** Uses `yt-dlp` on the backend to fetch search results without needing a Google Cloud API key.
-
-## 🚀 Getting Started
-
-### Prerequisites
-
--   **Python 3.x** installed on your machine.
--   **pip** (Python package installer).
-
-### Installation
-
-1.  **Clone the repository:**
-    ```bash
-    git clone https://github.com/yourusername/YouTube_Custom_Player.git
-    cd YouTube_Custom_Player
-    ```
-
-2.  **Install dependencies:**
-    This project uses `yt-dlp` to interact with YouTube.
-    ```bash
-    pip install yt-dlp
-    ```
-
-### Running the Application
-
-1.  **Start the backend server:**
-    ```bash
-    python server.py
-    ```
-2.  **Access the player:**
-    Open your web browser and navigate to `http://localhost:8000`.
-
-## 🛠️ Technologies Used
-
--   **Frontend:**
-    -   HTML5 & CSS3 (Custom properties, Grid, Flexbox)
-    -   Vanilla JavaScript (ES6+)
-    -   [YouTube IFrame Player API](https://developers.google.com/youtube/iframe_api_reference)
-    -   [FontAwesome](https://fontawesome.com/) for icons
--   **Backend:**
-    -   Python `http.server` for serving static files and API requests.
-    -   [yt-dlp](https://github.com/yt-dlp/yt-dlp) for YouTube search and metadata extraction.
-
-## 📂 Project Structure
-
-```text
-YouTube_Custom_Player/
-├── favicon.svg     # Website SVG favicon icon
-├── index.html      # The main frontend application
-├── server.py       # Python backend & API handler
-└── README.md       # Project documentation
+## Run locally
+```bash
+pip install -r backend/requirements.txt
+python backend/server.py          # http://localhost:8000 (serves the frontend too)
 ```
+Open http://localhost:8000. Set `PORT` to change the port.
 
-## 📝 API Endpoints
+## Backend options (environment variables)
+| Variable | Purpose |
+|---|---|
+| `PORT` | Listen port (default 8000) |
+| `YT_COOKIES` / `YT_COOKIES_FILE` | Netscape `cookies.txt` content / path. Fixes "Sign in to confirm you're not a bot" on cloud IPs |
+| `YT_PROXY` | Proxy URL for yt-dlp requests |
+| `YT_MAX_CONCURRENCY` | Parallel yt-dlp jobs (default 3) |
+| `YT_DEBUG` | Verbose server logging |
 
-The backend provides the following internal API endpoints:
+> Playback itself goes through YouTube's embedded player and does not depend on the backend. If YouTube blocks your server's IP, search/metadata may degrade (the app falls back to oEmbed and YouTube's native playlist player) — set `YT_COOKIES` or `YT_PROXY` to restore full data.
 
--   `GET /api/search?q=<query>`: Returns a list of search results from YouTube.
--   `GET /api/related?title=<song_title>&id=<video_id>`: Returns related song recommendations.
+## Deploy (Render)
+`render.yaml` defines a Python web service (`backend/`) and a static site (`frontend/`) with an SPA rewrite so deep links like `/watch?v=…` work. The frontend finds the backend automatically (override: ``?api=https://your-backend` in the URL, or `localStorage["ytp.api"]``).
 
-## 🤝 Contributing
+## API
+`/api/ping` `/api/health` `/api/search` `/api/suggest` `/api/video` `/api/playlist` `/api/channel` `/api/related` `/api/comments` `/api/resolve` `/api/oembed`
 
-Contributions are welcome! Feel free to open an issue or submit a pull request if you have any improvements or new features in mind.
-
-## 📜 License
-
-This project is open-source and available under the [MIT License](LICENSE).
-
----
-
-*Note: This project is for educational purposes. Please respect YouTube's Terms of Service.*
+## Tests
+```bash
+python -I -m unittest discover -s backend/tests      # backend (uses a fake yt-dlp, no network)
+python backend/tests/dev_mock_server.py 8765          # run the real server against fake data
+```
+`backend/tests/parse_cases.json` is shared by the Python and JavaScript URL parsers to keep them in sync.
