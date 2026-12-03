@@ -1,10 +1,8 @@
 // Bottom player bar + queue drawer.
 import { $, h, icon, setIcon, clear, fmtDuration, thumbFor, clamp } from './util.js';
 import { S, on, emit, queue, saveSettings } from './state.js';
-import { navigate } from './router.js';
-import { href, routes } from './parse.js';
 import {
-  togglePlay, playNext, playPrev, seekTo, setVolume, toggleMute, toggleFullscreen, playQueueAt, playCtxAt, PLAYING, BUFFERING,
+  togglePlay, playNext, playPrev, seekTo, setVolume, toggleMute, toggleFullscreen, playQueueAt, playCtxAt, openWatchPage, PLAYING, BUFFERING,
 } from './player.js';
 import { videoRow } from './ui.js';
 
@@ -25,7 +23,7 @@ export function initControls() {
   q('#btnAuto').addEventListener('click', () => saveSettings({ autoplay: !S.settings.autoplay }));
   q('#btnQueue').addEventListener('click', () => toggleQueue());
   q('#btnTheater').addEventListener('click', () => { saveSettings({ theater: !S.settings.theater }); emit('route:soft'); document.querySelector('.watch')?.classList.toggle('theater', S.settings.theater); });
-  q('#btnNow').addEventListener('click', () => { if (S.current?.id) navigate(href(routes.watch({ id: S.current.id, list: S.ctx && !S.ctx.native ? S.ctx.id : null, index: S.ctx && S.ctx.index >= 0 ? S.ctx.index + 1 : null }))); });
+  q('#btnNow').addEventListener('click', openWatchPage);
 
   vol.addEventListener('input', () => setVolume(+vol.value));
   let dragging = false;
@@ -82,6 +80,7 @@ export function initControls() {
   on('queue', () => { paintQueueBadge(); if (!drawer.hidden) paintQueue(); });
   on('ctx', () => { if (!drawer.hidden) paintQueue(); });
   on('ui:openQueue', () => toggleQueue(true));
+  on('ui:drawer', (name) => { if (name !== 'queue' && !drawer.hidden) toggleQueue(false); });
   paintQueueBadge();
 }
 
@@ -94,6 +93,7 @@ function paintQueueBadge() {
 export function toggleQueue(force) {
   const d = $('#queueDrawer');
   const open = force ?? d.hidden;
+  if (open) emit('ui:drawer', 'queue');              // the room panel and the queue share the right-hand side
   d.hidden = !open;
   $('#btnQueue').setAttribute('aria-expanded', String(open));
   if (open) paintQueue();

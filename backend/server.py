@@ -17,6 +17,13 @@ A small, dependency-light API (only ``yt-dlp``) that powers the frontend:
     GET /api/comments?id=            top / newest comments
     GET /api/resolve?q=              classify any pasted URL / ID / handle
     GET /api/oembed?id=              tiny metadata fallback that never needs yt-dlp
+    GET /api/feed?channels=UC..,UC.. latest uploads of many channels (public RSS) - the signed-in feed
+    GET /api/auth/config             public Google OAuth client id ("Sign in with Google"), if configured
+
+    Watch Together (see rooms.py - rooms, chat, shared queue and a synced playback clock):
+    POST /api/room/create | join | event | leave      JSON bodies
+    GET  /api/room/stream?code=&token=                Server-Sent Events (live room updates)
+    GET  /api/room/info?code=   /api/room/time        invite preview / clock offset
 
 It also serves the ``frontend/`` folder (with a single-page-app fallback so that
 ``/watch?v=...`` style links work), so ``python server.py`` is all you need locally.
@@ -30,12 +37,14 @@ YT_COOKIES_FILE      path to a cookies.txt file (alternative to YT_COOKIES)
 YT_PROXY             proxy URL passed to yt-dlp, e.g. http://user:pass@host:port
 YT_MAX_CONCURRENCY   max simultaneous yt-dlp extractions (default 6)
 YT_DEBUG             set to 1 to log every request
+GOOGLE_CLIENT_ID     OAuth "Web application" client id; turns on Sign in with Google (own feed, likes, playlists)
 """
 
 import base64
 import http.server
 import json
 import os
+import queue as queue_mod
 import re
 import socketserver
 import sys
@@ -46,6 +55,10 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+
+import feed as feed_mod
+import rooms as rooms_mod
+from rooms import RoomError
 
 try:  # the API degrades gracefully (static files + oEmbed) if yt-dlp is missing
     import yt_dlp
@@ -639,7 +652,7 @@ def int_param(params, name, default, lo, hi):
 # --------------------------------------------------------------------------- #
 def api_ping(_p):
     return {"status": "ok", "message": "server is active", "ytdlp": ytdlp_version(),
-            "cookies": bool(COOKIE_FILE), "proxy": bool(PROXY)}
+            "cookies": bool(COOKIE_FILE), "proxy": bool(PROXY), "watch_together": True, "sign_in": bool(GOOGLE_CLIENT_ID), **ROOMS.stats()}
 
 
 def api_search(p):
@@ -1123,11 +1136,41 @@ def api_resolve(p):
     return parsed
 
 
+GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
+FEEDS = feed_mod.FeedService()
+
+
+def api_auth_config(_p):
+    """Public OAuth client id for "Sign in with Google" (a client id is not a secret). Empty = sign-in not set up."""
+    return {"google_client_id": GOOGLE_CLIENT_ID, "enabled": bool(GOOGLE_CLIENT_ID)}
+
+
+def api_feed(p):
+    """Latest uploads for a list of channel ids (public RSS, no API quota): ?channels=UCxxx,UCyyy."""
+    ids = [c for c in (p.get("channels") or "").split(",") if c]
+    if not ids:
+        raise ApiError(400, "no_channels", "Pass ?channels= with comma-separated channel ids.")
+    return FEEDS.latest(ids, limit=int_param(p, "limit", 120, 1, 300), per_channel=int_param(p, "per", 6, 1, 15))
+
+
 ROUTES = {
+    "/api/auth/config": api_auth_config, "/api/feed": api_feed,
     "/api/ping": api_ping, "/api/health": api_ping, "/api/search": api_search,
     "/api/suggest": api_suggest, "/api/refine": api_refine, "/api/video": api_video,
     "/api/playlist": api_playlist, "/api/channel": api_channel, "/api/related": api_related,
     "/api/comments": api_comments, "/api/resolve": api_resolve, "/api/oembed": api_oembed,
+    "/api/room/info": lambda p: ROOMS.info(p),
+    "/api/room/time": lambda _p: {"now": rooms_mod.now_ms()},
+}
+
+# Watch Together: in-memory rooms, shared by every request thread
+ROOMS = rooms_mod.RoomManager()
+
+POST_ROUTES = {
+    "/api/room/create": lambda b: ROOMS.create(b),
+    "/api/room/join": lambda b: ROOMS.join(b),
+    "/api/room/event": lambda b: ROOMS.event(b),
+    "/api/room/leave": lambda b: ROOMS.leave(b),
 }
 
 
@@ -1157,7 +1200,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def do_OPTIONS(self):
         self.send_response(204)
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS")
+        self.send_header("Access-Control-Allow-Methods", "GET, HEAD, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.send_header("Access-Control-Max-Age", "86400")
         self.end_headers()
@@ -1174,10 +1217,83 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def do_GET(self):
         parts = urllib.parse.urlsplit(self.path)
-        if parts.path.startswith("/api/"):
+        if parts.path.rstrip("/") == "/api/room/stream":
+            self._room_stream(parts)
+        elif parts.path.startswith("/api/"):
             self._api(parts)
         else:
             self._static()
+
+    def do_POST(self):
+        parts = urllib.parse.urlsplit(self.path)
+        handler = POST_ROUTES.get(parts.path.rstrip("/"))
+        if handler is None:
+            self._json({"error": "Unknown endpoint", "code": "not_found"}, 404)
+            return
+        try:
+            body = self._read_json()
+            self._json(handler(body))
+        except (ApiError, RoomError) as exc:
+            self._json(exc.payload(), exc.status)
+        except (BrokenPipeError, ConnectionResetError):
+            return
+        except Exception as exc:
+            print(f"[error] POST {parts.path}: {type(exc).__name__}: {exc}")
+            self._json({"error": "Internal server error", "code": "internal"}, 500)
+
+    def _read_json(self):
+        """JSON body, sent as text/plain by the browser so that no CORS preflight is needed."""
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = 0
+        if length <= 0:
+            return {}
+        if length > rooms_mod.MAX_BODY:
+            raise ApiError(413, "too_large", "Request body is too large.")
+        raw = self.rfile.read(length)
+        try:
+            data = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            raise ApiError(400, "bad_json", "Request body is not valid JSON.")
+        if not isinstance(data, dict):
+            raise ApiError(400, "bad_json", "Request body must be a JSON object.")
+        return data
+
+    # -- Server-Sent Events: live room updates ---------------------------------------
+    def _room_stream(self, parts):
+        params = {k: v[0] for k, v in urllib.parse.parse_qs(parts.query).items()}
+        try:
+            room, member, q, snapshot = ROOMS.open_stream(params)
+        except RoomError as exc:
+            self._json(exc.payload(), exc.status)
+            return
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache, no-transform")
+            self.send_header("X-Accel-Buffering", "no")          # tell nginx-style proxies not to buffer
+            self.send_header("Connection", "close")
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.end_headers()
+            self.wfile.write(b"retry: 2000\n\n" + rooms_mod.sse_frame("snapshot", snapshot))
+            self.wfile.flush()
+            while True:
+                try:
+                    item = q.get(timeout=12)
+                except queue_mod.Empty:
+                    self.wfile.write(b": ping\n\n")                 # keeps proxies from closing an idle stream
+                    self.wfile.flush()
+                    continue
+                if item is None:                                    # kicked / room closed
+                    break
+                self.wfile.write(rooms_mod.sse_frame(*item))
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+            pass
+        finally:
+            room.detach(member.mid, q)
+            self.close_connection = True
 
     # -- static files with SPA fallback ---------------------------------------
     def _static(self, head=False):
@@ -1203,7 +1319,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         params = {k: v[0] for k, v in urllib.parse.parse_qs(parts.query, keep_blank_values=True).items()}
         try:
             self._json(handler(params))
-        except ApiError as exc:
+        except (ApiError, RoomError) as exc:
             self._json(exc.payload(), exc.status)
         except (BrokenPipeError, ConnectionResetError):
             return

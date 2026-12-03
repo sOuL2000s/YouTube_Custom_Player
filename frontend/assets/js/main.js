@@ -1,14 +1,16 @@
 // App entry: wires router, views, player shell, sidebar, theme and keyboard shortcuts.
 import { $, $$, h, icon, setIcon, clear, debounce } from './util.js';
 import { S, on, emit, loadPersisted, saveSettings } from './state.js';
-import { onRoute, startRouter, importLocationPath, navigate } from './router.js';
-import { href, routes } from './parse.js';
+import { onRoute, startRouter, importLocationPath } from './router.js';
 import { ensureBackend } from './api.js';
 import { VIEWS } from './views.js';
-import { initPlayer, syncShell, togglePlay, seekBy, setVolume, toggleMute, toggleFullscreen, playNext, playPrev, getYT, isReady, playItem } from './player.js';
+import { initPlayer, syncShell, togglePlay, seekBy, setVolume, toggleMute, toggleFullscreen, playNext, playPrev, getYT, isReady, playItem, togglePip, openWatchPage } from './player.js';
 import { initControls, toggleQueue } from './controls.js';
 import { initSearch, focusSearch, setSearchText } from './search.js';
 import { initWakeup } from './wakeup.js';
+import { initMini } from './mini.js';
+import { initAccount } from './accountui.js';
+import { initRoomUI, openRoomDialog, closeDrawer as closeRoomDrawer } from './roomui.js';
 import { closeMenu } from './ui.js';
 
 let cleanup = null;
@@ -33,6 +35,7 @@ function renderRoute(r) {
   cleanup?.();
   cleanup = null;
   S.ui.route = r.name;
+  if (r.name === 'watch') S.ui.pip = false;          // opening a watch page always shows the full player
   document.body.dataset.route = r.name;
   const seq = ++renderSeq;
   const fn = VIEWS[r.name] || VIEWS.home;
@@ -47,7 +50,7 @@ function renderRoute(r) {
   }
   if (r.name !== 'results') setSearchText('');
   else setSearchText(r.params.q || '');
-  if (r.name !== 'watch' && r.name !== 'channel') document.title = ({ home: 'Tube', results: `${r.params.q || ''} – Tube`, history: 'History – Tube', saved: 'Saved – Tube', playlist: 'Playlist – Tube' })[r.name] || 'Tube';
+  if (r.name !== 'watch' && r.name !== 'channel') document.title = ({ home: 'Tube', results: `${r.params.q || ''} – Tube`, history: 'History – Tube', saved: 'Saved – Tube', feed: 'Subscriptions – Tube', library: 'Library – Tube', playlist: 'Playlist – Tube', room: 'Watch together – Tube' })[r.name] || 'Tube';
   $$('.nav-item').forEach((a) => a.classList.toggle('active', a.dataset.route === r.name));
   window.scrollTo(0, 0);
   requestAnimationFrame(syncShell);
@@ -64,6 +67,9 @@ function init() {
   initSearch();
   initPlayer();
   initControls();
+  initMini();
+  initRoomUI();
+  initAccount();
 
   $('#btnTheme').addEventListener('click', () => { saveSettings({ theme: S.settings.theme === 'dark' ? 'light' : 'dark' }); applyTheme(); });
   $('#btnMenu').addEventListener('click', () => {
@@ -76,14 +82,17 @@ function init() {
   $('#btnHelp').addEventListener('click', showHelp);
   $('#btnSearchM').addEventListener('click', () => { document.body.classList.toggle('search-open'); focusSearch(); });
 
-  // mini player controls
-  $('#miniClose').addEventListener('click', () => { saveSettings({ miniHidden: true }); syncShell(); });
-  const expand = () => { if (S.current?.id) navigate(href(routes.watch({ id: S.current.id, list: S.ctx && !S.ctx.native ? S.ctx.id : null, index: S.ctx && S.ctx.index >= 0 ? S.ctx.index + 1 : null }))); };
-  $('#miniOpen').addEventListener('click', expand);
-  $('#miniHit').addEventListener('click', expand);
+  // mini player controls (dragging / click-to-expand lives in mini.js)
+  $('#miniClose').addEventListener('click', () => {
+    if (S.ui.route === 'watch') togglePip(false);                         // popped out of the watch page: just put it back
+    else { saveSettings({ miniHidden: true }); syncShell(); }
+  });
+  $('#miniOpen').addEventListener('click', openWatchPage);
   $('#miniPlay').addEventListener('click', togglePlay);
+  $('#btnRoom').addEventListener('click', () => openRoomDialog());
   on('tick', ({ state }) => setIcon($('#miniPlay'), state === 1 || state === 3 ? 'pause' : 'play', 20));
   on('current', () => { if (S.settings.miniHidden) saveSettings({ miniHidden: false }); syncShell(); });
+  on('pip', () => { requestAnimationFrame(syncShell); });
 
   // keep the persistent player glued to the page
   const resync = debounce(syncShell, 0);
@@ -112,30 +121,33 @@ function typing(e) {
 
 function onKey(e) {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (e.key === 'Escape') { closeHelp(); toggleQueue(false); document.body.classList.remove('sidebar-open', 'search-open'); return; }
+  if (e.key === 'Escape') { closeHelp(); toggleQueue(false); closeRoomDrawer(); document.body.classList.remove('sidebar-open', 'search-open'); return; }
   if (typing(e)) return;
-  const k = e.key.toLowerCase();
+  const k = e.key.toLowerCase();                     // 'N' (Shift+N) must find the 'n' binding
+  if (e.shiftKey && /^[a-z]$/.test(k) && k !== 'n' && k !== 'p') return;
   const hasVid = !!S.current?.id || !!S.native;
   const acts = {
     '/': () => focusSearch(),
     '?': showHelp,
     k: () => hasVid && togglePlay(),
-    ' ': () => hasVid && !e.target.closest('button, a, summary') && togglePlay(),
+    ' ': () => hasVid && togglePlay(),
     j: () => seekBy(-10), l: () => seekBy(10),
     arrowleft: () => seekBy(-5), arrowright: () => seekBy(5),
     arrowup: () => setVolume((S.settings.muted ? 0 : S.settings.volume) + 5),
     arrowdown: () => setVolume((S.settings.muted ? 0 : S.settings.volume) - 5),
     m: toggleMute, f: toggleFullscreen,
+    i: () => togglePip(),
     n: () => e.shiftKey && playNext(), p: () => e.shiftKey && playPrev(),
     t: () => { saveSettings({ theater: !S.settings.theater }); document.querySelector('.watch')?.classList.toggle('theater', S.settings.theater); emit('route:soft'); },
     q: () => toggleQueue(),
     s: () => saveSettings({ shuffle: !S.settings.shuffle }),
     r: () => saveSettings({ loop: { off: 'all', all: 'one', one: 'off' }[S.settings.loop] || 'off' }),
+    w: () => openRoomDialog(),
     '<': () => stepRate(-1), '>': () => stepRate(1),
   };
-  const fn = acts[e.key === ' ' ? ' ' : (e.key.length === 1 ? e.key : k)];
+  const fn = acts[k];
   if (fn) {
-    if (e.key === ' ' && e.target.closest?.('button, a, summary, select')) return;
+    if (k === ' ' && e.target.closest?.('button, a, summary, select')) return;   // let Space press the focused control
     e.preventDefault();
     fn();
   } else if (/^[0-9]$/.test(e.key) && hasVid && isReady()) {
@@ -154,8 +166,8 @@ function stepRate(dir) {
 // ------------------------------------------------------------------- help --
 const KEYS = [
   ['/', 'Focus search'], ['k / Space', 'Play / pause'], ['j / l', 'Back / forward 10 s'], ['← / →', 'Back / forward 5 s'],
-  ['↑ / ↓', 'Volume'], ['m', 'Mute'], ['f', 'Fullscreen'], ['t', 'Theater mode'], ['0–9', 'Jump to 0–90 %'],
-  ['Shift+N / Shift+P', 'Next / previous'], ['q', 'Queue'], ['s', 'Shuffle'], ['r', 'Cycle loop'], ['< / >', 'Playback speed'], ['?', 'This help'],
+  ['↑ / ↓', 'Volume'], ['m', 'Mute'], ['f', 'Fullscreen'], ['i', 'Miniplayer on / off'], ['t', 'Theater mode'], ['0–9', 'Jump to 0–90 %'],
+  ['Shift+N / Shift+P', 'Next / previous'], ['q', 'Queue'], ['s', 'Shuffle'], ['r', 'Cycle loop'], ['< / >', 'Playback speed'], ['w', 'Watch together'], ['?', 'This help'],
 ];
 function showHelp() {
   const m = $('#modal');

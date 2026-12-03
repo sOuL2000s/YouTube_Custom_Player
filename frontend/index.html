@@ -3,9 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- Optional: <meta name="google-client-id" content="....apps.googleusercontent.com"> enables "Sign in with Google" without a server setting -->
   <meta name="theme-color" content="#0f0f0f">
   <meta name="referrer" content="strict-origin-when-cross-origin">
-  <meta name="description" content="A YouTube-style player: search, playlists, mixes, channels, queue and more.">
+  <meta name="description" content="A YouTube-style player: search, playlists, mixes, channels, queue, miniplayer and Watch Together rooms.">
   <title>Tube</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="assets/style.css">
@@ -28,6 +29,8 @@
   </form>
   <div class="top-right">
     <button id="btnSearchM" class="icon-btn only-mobile" aria-label="Search" data-icon="search"></button>
+    <button id="btnRoom" class="btn room-btn" aria-label="Watch together" aria-haspopup="dialog" title="Watch together with friends"><span data-icon="users" data-size="20"></span><span class="room-btn-label">Watch together</span><span id="roomCount" class="room-count" hidden></span></button>
+    <button id="btnAccount" class="btn account-btn" aria-label="Sign in with Google" title="Sign in with Google"></button>
     <button id="btnHelp" class="icon-btn" aria-label="Keyboard shortcuts" title="Shortcuts (?)" data-icon="keyboard"></button>
     <button id="btnTheme" class="icon-btn" aria-label="Toggle theme"></button>
   </div>
@@ -38,6 +41,8 @@
   <a class="nav-item" data-route="home" href="#/"><span data-icon="home"></span><span class="nav-label">Home</span></a>
   <a class="nav-item" data-route="history" href="#/history"><span data-icon="history"></span><span class="nav-label">History</span></a>
   <a class="nav-item" data-route="saved" href="#/saved"><span data-icon="bookmark"></span><span class="nav-label">Saved</span></a>
+  <a class="nav-item" data-route="feed" data-auth hidden href="#/feed"><span data-icon="film"></span><span class="nav-label">Subscriptions</span></a>
+  <a class="nav-item" data-route="library" data-auth hidden href="#/library/liked"><span data-icon="bookmark"></span><span class="nav-label">Library</span></a>
   <a class="nav-item" id="navQueue" href="#"><span data-icon="queue"></span><span class="nav-label">Queue</span></a>
 </nav>
 
@@ -82,11 +87,15 @@
     <button id="btnAuto" class="icon-btn" aria-label="Autoplay" title="Autoplay next" data-icon="refresh"></button>
     <button id="btnMute" class="icon-btn" aria-label="Mute" title="Mute (m)" data-icon="volume"></button>
     <input id="vol" type="range" min="0" max="100" value="100" aria-label="Volume">
+    <button id="btnMini" class="icon-btn" aria-label="Miniplayer" aria-pressed="false" title="Miniplayer (i)" data-icon="mini"></button>
     <button id="btnTheater" class="icon-btn hide-narrow" aria-label="Theater mode" title="Theater (t)" data-icon="theater"></button>
     <button id="btnFull" class="icon-btn" aria-label="Fullscreen" title="Fullscreen (f)" data-icon="expand"></button>
     <button id="btnQueue" class="icon-btn queue-btn" aria-label="Queue" aria-expanded="false" title="Queue (q)" data-icon="queue"><span id="queueBadge" class="badge-dot" hidden>0</span></button>
   </div>
 </footer>
+
+<div id="drawerScrim" class="drawer-scrim"></div>
+<aside id="roomDrawer" class="drawer room-drawer" hidden aria-label="Watch together"></aside>
 
 <aside id="queueDrawer" class="drawer" hidden aria-label="Queue">
   <div class="page-head"><h2>Queue</h2>
@@ -97,6 +106,7 @@
 <div id="toasts" aria-live="polite"></div>
 <div id="wakeOverlay" class="wake" hidden></div>
 <div id="modal" class="modal" hidden></div>
+<div id="liveAnnounce" class="sr-only" aria-live="polite"></div>
 <noscript><p style="padding:2rem">This app needs JavaScript.</p></noscript>
 <script type="module" src="assets/js/main.js"></script>
 </body>

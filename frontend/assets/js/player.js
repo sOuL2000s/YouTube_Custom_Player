@@ -3,6 +3,8 @@ import { $, h, icon, clear, clamp, watchUrl, thumbFor, uid } from './util.js';
 import { S, emit, on, queue, addHistory, saveSettings, normItem, persistCurrent, persistCtx, updateHistoryMeta } from './state.js';
 import { api, getMeta } from './api.js';
 import { toast } from './toast.js';
+import { navigate } from './router.js';
+import { href, routes } from './parse.js';
 
 const ENDED = 0, PLAYING = 1, PAUSED = 2, BUFFERING = 3, CUED = 5;
 
@@ -19,6 +21,12 @@ const unplayable = new Set();          // ids that errored this session, skipped
 
 export const isReady = () => ready;
 export const getYT = () => yt;
+
+/**
+ * Watch Together plugs in here (see room.js) so that this file stays free of networking code.
+ * Every hook is optional; with no room active nothing below changes behaviour.
+ */
+export const hooks = { active: () => false, load: null, ended: null };
 
 // ------------------------------------------------------------- bootstrap --
 function loadYouTubeApi() {
@@ -47,6 +55,21 @@ export function initPlayer() {
   setInterval(tick, 250);
   bindMediaSession();
   on('settings', applyNativeFlags);
+  keepShortcutsAlive();
+}
+
+/**
+ * Clicking the video moves keyboard focus into YouTube's cross-origin iframe, and from then on none of our
+ * shortcuts (i, k, j, l, f, m ...) would reach this page. Hand the focus back shortly after the click; the
+ * click itself has already been delivered to the player by then.
+ */
+function keepShortcutsAlive() {
+  window.addEventListener('blur', () => {
+    setTimeout(() => {
+      const a = document.activeElement;
+      if (a && a.tagName === 'IFRAME' && els.shell?.contains(a)) { a.blur(); window.focus(); }
+    }, 250);
+  });
 }
 
 function createPlayer() {
@@ -57,7 +80,7 @@ function createPlayer() {
   if (location.protocol.startsWith('http')) playerVars.origin = location.origin;   // required for reliable embeds
   yt = new window.YT.Player('ytHost', {
     width: '100%', height: '100%', playerVars,
-    events: { onReady, onStateChange, onError, onPlaybackRateChange: (e) => saveSettings({ rate: e.data }) },
+    events: { onReady, onStateChange, onError, onPlaybackRateChange: (e) => { saveSettings({ rate: e.data }); emit('player:rate', e.data); } },
   });
 }
 
@@ -127,6 +150,7 @@ function syncFromPlayer() {
 
 function onEnded() {
   if (S.native) return nativeEnded();
+  if (hooks.active() && hooks.ended) { hooks.ended(); return; }       // in a room the host (or a fallback timer) advances
   playNext({ auto: true });
 }
 
@@ -174,7 +198,7 @@ function onError(e) {
 }
 
 // ------------------------------------------------------------- the overlay --
-function showOverlay({ icon: ic = 'info', title, text, actions = [], countdown = null }) {
+export function showOverlay({ icon: ic = 'info', title, text, actions = [], countdown = null }) {
   if (!els.overlay) return;
   clear(els.overlay);
   els.overlay.append(h('div', { class: 'ov-card' },
@@ -256,6 +280,7 @@ export function playItem(raw, opts = {}) {
   const item = normItem(raw);
   if (!item) return;
   const { start = null, end = null, keepCtx = false, fromBack = false, autoplay = true } = opts;
+  const basis = S.current?.id || null;
 
   if (S.native) { leaveNative(); }
   if (S.current && S.current.id === item.id && !opts.force) {
@@ -283,6 +308,9 @@ export function playItem(raw, opts = {}) {
   updateMediaSession();
   if (isGeneric(item.title)) ensureMeta(item.id);
   scheduleRelated();
+  if (!opts.fromRoom && hooks.active() && hooks.load) {
+    hooks.load(S.current, { start: start || 0, auto: !!opts.auto, basis, autoplay });
+  }
 }
 
 // ---------------------------------------------------------------- controls --
@@ -412,7 +440,6 @@ export function startPlaylist(data, { index = 0, shuffle = false } = {}) {
   }
   index = clamp(index, 0, ctx.items.length - 1);
   ctx.index = index;
-  S.queue.length && false;
   setCtx(ctx);
   playItem(ctx.items[index], { keepCtx: true, force: true });
   toast(`Playing "${ctx.title}"`);
@@ -568,15 +595,16 @@ async function pickNext() {
 }
 
 export async function playNext({ auto = false } = {}) {
-  if (S.native && !auto) { try { yt.nextVideo(); } catch { /* ignore */ } return; }
-  if (auto && S.settings.loop === 'one') { seekTo(0); play(); return; }
+  if (S.native && !auto) { try { yt.nextVideo(); } catch { /* ignore */ } return true; }
+  if (auto && S.settings.loop === 'one') { seekTo(0); play(); return true; }
   if (!auto) toast.last = null;
   const next = await pickNext();
   if (next) {
-    playItem(next.item, { keepCtx: next.keepCtx, force: next.item.id === S.current?.id });
-  } else if (!auto) {
-    toast('Nothing queued next. Add something to the queue or turn on Autoplay.');
+    playItem(next.item, { keepCtx: next.keepCtx, force: next.item.id === S.current?.id, auto });
+    return true;
   }
+  if (!auto) toast('Nothing queued next. Add something to the queue or turn on Autoplay.');
+  return false;
 }
 
 export function playPrev() {
@@ -661,14 +689,57 @@ async function nextRelated() {
 // ----------------------------------------------------------------- the shell --
 const isNarrow = () => window.matchMedia('(max-width: 1000px)').matches;
 
+/** Route of the watch page for whatever is playing right now. */
+export function currentWatchHref() {
+  const c = S.current;
+  if (!c?.id) return null;
+  return href(routes.watch({
+    id: c.id, list: S.ctx && !S.ctx.native ? S.ctx.id : null, index: S.ctx && S.ctx.index >= 0 ? S.ctx.index + 1 : null,
+  }));
+}
+
+/** Leave the miniplayer and go to the full watch page. */
+export function openWatchPage() {
+  const to = currentWatchHref();
+  if (!to) return;
+  S.ui.pip = false;
+  if (S.settings.miniHidden) saveSettings({ miniHidden: false });
+  navigate(to);
+}
+
+/**
+ * Miniplayer ("picture in picture") toggle - the button in the player bar, the button on the watch page and
+ * the `i` key all end up here.
+ *   - on the watch page the player floats into the corner while the page stays exactly where it is;
+ *   - on every other page the player is already a floating miniplayer, so it goes back to the full view
+ *     (or reappears if it had been hidden).
+ */
+export function togglePip(force) {
+  if (!S.current?.id && !S.native) { toast('Start a video first, then pop it out with the miniplayer.', { timeout: 2500 }); return; }
+  if (S.ui.route === 'watch') {
+    const want = typeof force === 'boolean' ? force : !S.ui.pip;
+    if (want === S.ui.pip) return;
+    S.ui.pip = want;
+    if (want && S.settings.miniHidden) saveSettings({ miniHidden: false });
+    emit('pip', want);
+    syncShell();
+    return;
+  }
+  if (S.settings.miniHidden) { saveSettings({ miniHidden: false }); syncShell(); return; }
+  if (force === true) return;                 // already floating
+  openWatchPage();
+}
+
+export const isPip = () => !!S.ui.pip;
+
 /** Position the single persistent player: over the watch-page slot, or as a floating mini player. */
 export function syncShell() {
   const shell = els.shell;
-  if (!shell || document.fullscreenElement) return;
+  if (!shell || document.fullscreenElement || S.ui.dragging) return;
   shell.classList.toggle('empty', !S.current);
-  if (S.ui.route === 'watch') {
-    const slot = $('#playerSlot');
-    if (!slot) return;
+  const slot = S.ui.route === 'watch' && !S.ui.pip ? $('#playerSlot') : null;
+  if (S.ui.route === 'watch' && !S.ui.pip && !slot) return;          // the page is still being built
+  if (slot) {
     const rect = slot.getBoundingClientRect();
     shell.dataset.mode = 'watch';
     shell.classList.toggle('is-short', slot.classList.contains('short'));
@@ -680,6 +751,7 @@ export function syncShell() {
     }
   } else {
     shell.dataset.mode = S.settings.miniHidden || !S.current ? 'hidden' : 'mini';
+    shell.dataset.corner = ['tl', 'tr', 'bl', 'br'].includes(S.settings.miniCorner) ? S.settings.miniCorner : 'br';
     shell.classList.remove('is-short');
     Object.assign(shell.style, { position: '', top: '', left: '', width: '', height: '', right: '', bottom: '' });
   }

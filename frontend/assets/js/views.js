@@ -8,8 +8,11 @@ import { toast } from './toast.js';
 import { videoCard, videoRow, channelRow, chip, avatar, skeletonGrid, skeletonRows, emptyState, errorBox, sentinel, metaLine, iconButton } from './ui.js';
 import {
   playItem, startPlaylist, openPlaylistContext, startNativePlaylist, loadRelated, enqueue, seekTo,
-  setCtx, playCtxAt, loadMoreCtx, openOnYouTube, setRate, availableRates, playQueueAt,
+  setCtx, playCtxAt, loadMoreCtx, openOnYouTube, setRate, availableRates, playQueueAt, togglePip,
 } from './player.js';
+import { paintPipButtons } from './mini.js';
+import { renderRoom, openRoomDialog, roomActive } from './roomui.js';
+import { renderFeed, renderLibrary, feedPreview } from './library.js';
 
 const view = () => $('#view');
 const ids = (arr) => new Set(arr.map((i) => `${i.kind}:${i.id}`));
@@ -62,6 +65,7 @@ export function renderHome() {
     cleanup?.();
     body.replaceChildren();
     const [, q, type] = TOPICS[topic];
+    if (topic === 0) body.append(feedPreview());
     if (topic === 0 && S.history.length) {
       body.append(h('h2', { class: 'section-title' }, 'Continue watching'),
         h('div', { class: 'grid' }, S.history.slice(0, 4).map((i) => videoCard(i, { showAvatar: true, inHistory: false }))),
@@ -138,7 +142,10 @@ export function renderWatch({ params }) {
   if (!id) { navigate('/', { replace: true }); return null; }
 
   const start = params.t ? parseInt(params.t, 10) || 0 : 0;
-  const slot = h('div', { id: 'playerSlot', class: `player-slot${params.short ? ' short' : ''}` });
+  const slot = h('div', { id: 'playerSlot', class: `player-slot${params.short ? ' short' : ''}` },
+    h('div', { class: 'slot-pip' }, icon('mini', 44), h('strong', null, 'Playing in the miniplayer'),
+      h('span', { class: 'muted' }, 'Press i, or expand it to bring the player back here.'),
+      h('button', { class: 'btn btn-primary', onClick: () => togglePip(false) }, 'Expand player')));
   const info = h('div', { class: 'watch-info' });
   const side = h('aside', { class: 'watch-side', 'aria-label': 'Up next' });
   mount(h('div', { class: `watch${S.settings.theater ? ' theater' : ''}` }, h('div', { class: 'watch-main' }, slot, info), side));
@@ -190,6 +197,7 @@ export function renderWatch({ params }) {
       h('button', { class: 'btn', onClick: () => enqueue(v, { next: true }) }, icon('playNext', 18), 'Play next'),
       h('button', { class: 'btn', onClick: (e) => { const on2 = toggleSaved(v); e.currentTarget.replaceChildren(icon(on2 ? 'bookmarkFill' : 'bookmark', 18), on2 ? 'Saved' : 'Save'); } }, icon(saved ? 'bookmarkFill' : 'bookmark', 18), saved ? 'Saved' : 'Save'),
       h('button', { class: 'btn', onClick: () => copyText(watchUrl(v.id, S.ui.time > 5 ? S.ui.time : 0)).then(() => toast('Link copied')) }, icon('share', 18), 'Share'),
+      h('button', { class: 'btn', onClick: () => openRoomDialog() }, icon('users', 18), roomActive() ? 'Invite' : 'Watch together'),
       h('button', { class: 'btn', onClick: () => openOnYouTube(v) }, icon('external', 18), 'YouTube'));
     const chHref = v.channel_id || v.channel_handle ? href(routes.channel(v.channel_handle || v.channel_id)) : null;
     const chBlock = h('div', { class: 'watch-channel' }, avatar(v.channel, null, 40),
@@ -212,7 +220,9 @@ export function renderWatch({ params }) {
       desc.length > 200 && h('button', { class: 'link-btn', onClick: (e) => { const c = box.classList.toggle('collapsed'); e.currentTarget.textContent = c ? 'Show more' : 'Show less'; } }, 'Show more'));
     const speed = h('label', { class: 'select inline' }, 'Speed ',
       h('select', { onChange: (e) => setRate(+e.target.value) }, availableRates().map((r) => h('option', { value: r, selected: r === S.settings.rate }, r === 1 ? 'Normal' : `${r}×`))));
-    return [h('h1', { class: 'watch-title' }, v.title || 'YouTube video'), chBlock, h('div', { class: 'watch-tools' }, speed), box];
+    const pip = h('button', { class: 'btn', 'data-pip-toggle': '', onClick: () => togglePip() }, icon('mini', 18), h('span', { class: 'pip-label' }, 'Miniplayer'));
+    queueMicrotask(paintPipButtons);
+    return [h('h1', { class: 'watch-title' }, v.title || 'YouTube video'), chBlock, h('div', { class: 'watch-tools' }, speed, pip), box];
   }
 
   function paintComments(vid, data) {
@@ -277,6 +287,7 @@ export function renderWatch({ params }) {
   paintSide();
   const repaintSide = debounce(paintSide, 80);
   offs.push(on('ctx', repaintSide), on('queue', repaintSide), on('related', repaintSide));
+  offs.push(on('pip', (popped) => slot.classList.toggle('pip', !!popped)));
   offs.push(on('current', (cur) => {
     if (dead || !cur?.id) return;
     if (cur.id !== id) {                                  // auto-advanced to another track: keep URL + details in sync
@@ -431,5 +442,5 @@ export function renderSaved() {
 
 export const VIEWS = {
   home: renderHome, results: renderResults, watch: renderWatch, link: renderLink,
-  playlist: renderPlaylist, channel: renderChannel, history: renderHistory, saved: renderSaved,
+  playlist: renderPlaylist, channel: renderChannel, history: renderHistory, saved: renderSaved, room: renderRoom, feed: renderFeed, library: renderLibrary,
 };

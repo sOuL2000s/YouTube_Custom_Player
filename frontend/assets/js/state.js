@@ -104,46 +104,68 @@ export function loadPersisted() {
 }
 
 // ----------------------------------------------------------------- queue --
+// The queue normally lives in this browser. Inside a Watch Together room it is the room's shared queue:
+// room.js installs a hook, mutations are sent to the server (and applied optimistically), and the server's
+// copy comes back through queue.setMirror(). The personal queue in localStorage is left untouched meanwhile.
+let queueHook = null;
+export const setQueueHook = (hook) => { queueHook = hook; };
+
 export const queue = {
   add(items, { next = false } = {}) {
     const list = [items].flat().map(normItem).filter(Boolean).map((i) => ({ ...i, qid: uid() }));
     if (!list.length) return 0;
+    if (queueHook) { queueHook.add(list, next); return list.length; }
     if (next) S.queue.unshift(...list); else S.queue.push(...list);
     persistQueue();
     emit('queue');
     return list.length;
   },
-  removeAt(i) {
+  removeAt(i, { taken = false } = {}) {
     if (i < 0 || i >= S.queue.length) return null;
     const [gone] = S.queue.splice(i, 1);
-    persistQueue();
+    if (queueHook) queueHook[taken ? 'take' : 'remove'](gone.qid);
+    else persistQueue();
     emit('queue');
     return gone;
   },
   /** Remove and return item i (used when it starts playing). */
-  takeAt(i) { return queue.removeAt(i); },
+  takeAt(i) { return queue.removeAt(i, { taken: true }); },
   move(from, to) {
     if (from === to || from < 0 || from >= S.queue.length) return;
     to = Math.max(0, Math.min(S.queue.length - 1, to));
     const [it] = S.queue.splice(from, 1);
     S.queue.splice(to, 0, it);
-    persistQueue();
+    if (queueHook) queueHook.move(it.qid, to);
+    else persistQueue();
     emit('queue');
   },
   clear() {
     const old = S.queue;
     S.queue = [];
-    persistQueue();
+    if (queueHook) queueHook.clear();
+    else persistQueue();
     emit('queue');
     return old;
   },
-  restore(items) { S.queue = items; persistQueue(); emit('queue'); },
+  restore(items) { S.queue = items; if (!queueHook) persistQueue(); emit('queue'); },
   shuffle() {
+    if (queueHook) return;                                   // the shared order is not ours to shuffle
     for (let i = S.queue.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [S.queue[i], S.queue[j]] = [S.queue[j], S.queue[i]];
     }
     persistQueue();
+    emit('queue');
+  },
+  /** The room's queue as the server has it (never written to localStorage). */
+  setMirror(items) {
+    S.queue = (Array.isArray(items) ? items : []).map((x) => (normItem(x) ? { ...normItem(x), qid: x.qid || uid(), by: x.by || '' } : null)).filter(Boolean);
+    emit('queue');
+  },
+  /** Back from a room: bring the personal queue back. */
+  reloadPersonal() {
+    const q = store.get('ytp.queue', []);
+    S.queue = (Array.isArray(q) ? q : []).map((x) => (x && normItem(x) ? { ...normItem(x), qid: x.qid || uid() } : null)).filter(Boolean);
     emit('queue');
   },
 };

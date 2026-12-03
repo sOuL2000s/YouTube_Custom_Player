@@ -44,7 +44,8 @@ export function emitter() {
       return () => map.get(ev)?.delete(fn);
     },
     emit(ev, ...args) {
-      map.get(ev)?.forEach((fn) => {
+      // iterate a snapshot: a listener that (re)subscribes while handling the event must not be called again by this emit
+      [...(map.get(ev) || [])].forEach((fn) => {
         try { fn(...args); } catch (e) { console.error(`[${ev}]`, e); }
       });
     },
@@ -284,6 +285,13 @@ const ICONS = {
   plus: [S, '<path d="M12 5v14M5 12h14"/>'],
   arrowUp: [S, '<path d="M12 19V5M5 12l7-7 7 7"/>'],
   arrowDown: [S, '<path d="M12 5v14M5 12l7 7 7-7"/>'],
+  users: [S, '<circle cx="9" cy="8" r="3.5"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a7 7 0 0 1 4 6.5"/>'],
+  copy: [S, '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>'],
+  send: [F, '<path d="M3 20.5v-6.7l9-1.8-9-1.8V3.5L22 12 3 20.5z"/>'],
+  crown: [F, '<path d="M3 7l4.5 4L12 4l4.5 7L21 7l-2 11H5L3 7zM5 20h14v2H5z"/>'],
+  lock: [S, '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'],
+  unlock: [S, '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/>'],
+  logout: [S, '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>'],
 };
 
 export function icon(name, size = 24) {

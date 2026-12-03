@@ -10,6 +10,7 @@ services:
     #   YT_COOKIES      - contents of a Netscape cookies.txt from a throwaway YouTube account
     #   YT_PROXY        - e.g. http://user:pass@host:port (residential proxy)
     #   YT_MAX_CONCURRENCY - parallel yt-dlp jobs (default 3)
+    #   GOOGLE_CLIENT_ID - OAuth web client id; enables "Sign in with Google" (feed, likes, playlists). See README.
 
   - type: web
     name: youtube-custom-player

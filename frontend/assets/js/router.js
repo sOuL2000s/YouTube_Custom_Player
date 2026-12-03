@@ -13,7 +13,7 @@ export function parseHash(hash = location.hash) {
   const [pathname, query = ''] = raw.split('?');
   const segs = pathname.split('/').filter(Boolean).map((s) => { try { return decodeURIComponent(s); } catch { return s; } });
   const params = Object.fromEntries(new URLSearchParams(query));
-  const known = ['results', 'watch', 'link', 'playlist', 'channel', 'history', 'saved'];
+  const known = ['results', 'watch', 'link', 'playlist', 'channel', 'history', 'saved', 'room', 'feed', 'library'];
   const name = segs.length === 0 ? 'home' : known.includes(segs[0]) ? segs[0] : 'home';
   return { name, params, segs, path: raw };
 }

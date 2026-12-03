@@ -88,7 +88,7 @@ export function closeMenu() {
 export function showMenu(anchor, entries) {
   closeMenu();
   const menu = h('div', { class: 'menu', role: 'menu' }, entries.filter(Boolean).map((e) =>
-    e === '-' ? h('hr') : h('button', { class: 'menu-item', role: 'menuitem', onClick: () => { closeMenu(); e.onClick(); } }, icon(e.icon || 'info', 18), e.label)));
+    e === '-' ? h('hr') : e.header ? h('div', { class: 'menu-head' }, e.avatar || '', h('div', null, h('strong', null, e.label), e.sub && h('div', { class: 'muted small' }, e.sub))) : h('button', { class: 'menu-item', role: 'menuitem', onClick: () => { closeMenu(); e.onClick(); } }, icon(e.icon || 'info', 18), e.label)));
   document.body.append(menu);
   const r = anchor.getBoundingClientRect();
   const mw = menu.offsetWidth, mh = menu.offsetHeight;
