@@ -18,6 +18,7 @@ A small, dependency-light API (only ``yt-dlp``) that powers the frontend:
     GET /api/resolve?q=              classify any pasted URL / ID / handle
     GET /api/oembed?id=              tiny metadata fallback that never needs yt-dlp
     GET /api/feed?channels=UC..,UC.. latest uploads of many channels (public RSS) - the signed-in feed
+    GET /api/room/ice                STUN/TURN servers for voice, video and screen sharing (WebRTC)
     GET /api/auth/config             public Google OAuth client id ("Sign in with Google"), if configured
 
     Watch Together (see rooms.py - rooms, chat, shared queue and a synced playback clock):
@@ -37,6 +38,7 @@ YT_COOKIES_FILE      path to a cookies.txt file (alternative to YT_COOKIES)
 YT_PROXY             proxy URL passed to yt-dlp, e.g. http://user:pass@host:port
 YT_MAX_CONCURRENCY   max simultaneous yt-dlp extractions (default 6)
 YT_DEBUG             set to 1 to log every request
+STUN_URLS, TURN_URLS, TURN_SECRET | TURN_USERNAME + TURN_CREDENTIAL   see backend/ice.py (voice/video relay)
 GOOGLE_CLIENT_ID     OAuth "Web application" client id; turns on Sign in with Google (own feed, likes, playlists)
 """
 
@@ -57,6 +59,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 import feed as feed_mod
+import ice as ice_mod
 import rooms as rooms_mod
 from rooms import RoomError
 
@@ -1153,7 +1156,13 @@ def api_feed(p):
     return FEEDS.latest(ids, limit=int_param(p, "limit", 120, 1, 300), per_channel=int_param(p, "per", 6, 1, 15))
 
 
+def api_room_ice(_p):
+    """STUN/TURN servers for voice, video and screen sharing (see backend/ice.py)."""
+    return ice_mod.ice_servers()
+
+
 ROUTES = {
+    "/api/room/ice": api_room_ice,
     "/api/auth/config": api_auth_config, "/api/feed": api_feed,
     "/api/ping": api_ping, "/api/health": api_ping, "/api/search": api_search,
     "/api/suggest": api_suggest, "/api/refine": api_refine, "/api/video": api_video,

@@ -399,7 +399,7 @@ export function renderChannel({ segs }) {
     });
   }
   function paintHead(r) {
-    document.title = `${r.title} – Tube`;
+    document.title = `${r.title} – Couchside`;
     head.replaceChildren(
       r.banner && h('div', { class: 'ch-banner' }, h('img', { src: r.banner, alt: '', referrerpolicy: 'no-referrer' })),
       h('div', { class: 'ch-id' }, avatar(r.title, r.avatar, 96),

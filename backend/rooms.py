@@ -25,6 +25,10 @@ Every accepted event updates that state and is broadcast to everybody (including
 clients converge no matter in which order their packets arrive.  Clients estimate their clock offset via
 ``/api/room/time`` and therefore compensate for network latency by themselves.
 
+Voice / video / screen sharing are peer-to-peer (WebRTC); the server only *relays the signalling* (``rtc`` events
+carry offers, answers and ICE candidates to exactly one member) and remembers who is publishing what (``media``).
+The shared whiteboard is a list of strokes kept here so that late joiners see everything (``draw`` events).
+
 There is deliberately no cap on rooms or members.  Only technical safety nets exist (payload sizes, flood
 protection, garbage-collecting rooms that have been empty for hours).
 """
@@ -53,6 +57,19 @@ CHAT_SNAPSHOT = 100
 MAX_QUEUE = 2000              # sanity limit, far beyond any real use
 MAX_BODY = 256 * 1024
 RATES = (0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0)
+
+# whiteboard: a fixed virtual canvas so every screen draws the same picture, whatever its size
+BOARD_W, BOARD_H = 1600, 900
+BOARD_MAX_STROKES = 3000
+BOARD_MAX_POINTS = 300_000            # all strokes together; the oldest are dropped first
+STROKE_MAX_POINTS = 8000              # one stroke (x,y pairs counted as 2)
+BOARD_TOOLS = ("pen", "marker", "eraser", "line", "arrow", "rect", "ellipse", "text")
+SHAPE_TOOLS = ("line", "arrow", "rect", "ellipse")
+COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+ID_RE = re.compile(r"^[A-Za-z0-9_-]{4,24}$")
+REACTIONS = ("👍", "❤️", "😂", "😮", "👏", "🔥", "🎉", "😢")
+RTC_KINDS = ("offer", "answer", "ice")
+MAX_SDP = 60_000
 
 CONTROL_EVENTS = {"play", "pause", "seek", "load", "rate", "ended", "queue_remove", "queue_move", "queue_clear"}
 
@@ -143,6 +160,41 @@ def sanitize_item(raw):
     }
 
 
+def clean_points(raw):
+    """Flat [x0, y0, x1, y1, ...] inside the board, as small integers. Garbage becomes nothing."""
+    if not isinstance(raw, list):
+        return []
+    out = []
+    for i, v in enumerate(raw[:STROKE_MAX_POINTS]):
+        out.append(int(round(_num(v, 0, BOARD_W if i % 2 == 0 else BOARD_H))))
+    if len(out) % 2:
+        out.pop()
+    return out
+
+
+def sanitize_stroke(raw, mid):
+    if not isinstance(raw, dict):
+        return None
+    sid, tool = raw.get("id"), raw.get("tool")
+    if not isinstance(sid, str) or not ID_RE.match(sid) or tool not in BOARD_TOOLS:
+        return None
+    color = raw.get("color") if isinstance(raw.get("color"), str) and COLOR_RE.match(raw.get("color")) else "#111111"
+    st = {"id": sid, "mid": mid, "tool": tool, "color": color.lower(), "size": int(_num(raw.get("size"), 1, 64, 4)), "pts": [], "done": False}
+    if "x" in raw and "y" in raw and "pts" not in raw:
+        raw = {**raw, "pts": [raw.get("x"), raw.get("y")]}
+    st["pts"] = clean_points(raw.get("pts"))
+    if not st["pts"]:
+        return None
+    if tool in SHAPE_TOOLS:
+        st["pts"] = (st["pts"] * 2)[:4] if len(st["pts"]) == 2 else st["pts"][:4]
+    if tool == "text":
+        st["text"] = clean_text(raw.get("text"), 300)
+        if not st["text"]:
+            return None
+        st["pts"] = st["pts"][:2]
+    return st
+
+
 def mid_for(token):
     return hashlib.sha256(token.encode("utf-8")).hexdigest()[:10]
 
@@ -155,7 +207,7 @@ def hue_for(mid):
 #  Members and rooms
 # --------------------------------------------------------------------------- #
 class Member:
-    __slots__ = ("mid", "token", "name", "hue", "joined", "streams", "disconnected_at", "_hits")
+    __slots__ = ("mid", "token", "name", "hue", "joined", "streams", "disconnected_at", "_hits", "media")
 
     def __init__(self, token, name):
         self.token = token
@@ -165,20 +217,24 @@ class Member:
         self.joined = time.time()
         self.streams = []                     # one Queue per open SSE connection
         self.disconnected_at = time.time()    # until the first stream attaches
-        self._hits = []
+        self._hits = {}
+        self.media = {"mic": False, "cam": False, "screen": False, "camSid": None, "screenSid": None}
 
-    def allow(self, per_second=60):
-        """Flood protection: a human cannot produce 60 events a second, a buggy client can."""
+    def allow(self, per_second=60, bucket="main"):
+        """Flood protection: a human cannot produce 60 events a second, a buggy client can.
+        Signalling and drawing have their own, larger buckets so a busy whiteboard never blocks playback."""
         now = time.time()
-        self._hits = [t for t in self._hits if now - t < 1.0]
-        if len(self._hits) >= per_second:
+        hits = [t for t in self._hits.get(bucket, ()) if now - t < 1.0]
+        if len(hits) >= per_second:
+            self._hits[bucket] = hits
             return False
-        self._hits.append(now)
+        hits.append(now)
+        self._hits[bucket] = hits
         return True
 
     def public(self, host_mid):
         return {"mid": self.mid, "name": self.name, "hue": self.hue, "host": self.mid == host_mid,
-                "online": bool(self.streams)}
+                "online": bool(self.streams), "media": dict(self.media)}
 
 
 def empty_state():
@@ -198,6 +254,8 @@ class Room:
         self.chat = []
         self.chat_seq = 0
         self.empty_since = None
+        self.board = []                   # whiteboard strokes (see _ev_draw)
+        self.board_points = 0
 
     # ------------------------------------------------------------ helpers --
     def position(self, at_ms=None):
@@ -224,7 +282,7 @@ class Room:
         return {
             "code": self.code, "you": mid, **self.members_payload(),
             "state": self.public_state(), "queue": list(self.queue),
-            "chat": self.chat[-CHAT_SNAPSHOT:], "now": now_ms(),
+            "chat": self.chat[-CHAT_SNAPSHOT:], "now": now_ms(), "board": list(self.board),
         }
 
     def broadcast(self, event, data):
@@ -242,6 +300,18 @@ class Room:
                 q.put_nowait(None)
             except queue.Full:
                 pass
+
+    def send_to(self, mid, event, data):
+        """Deliver to one member only (all of their open tabs/streams). False if they are not reachable."""
+        m = self.members.get(mid)
+        if m is None or not m.streams:
+            return False
+        for q in list(m.streams):
+            try:
+                q.put_nowait((event, data))
+            except queue.Full:
+                pass
+        return True
 
     def notice(self, text):
         self.broadcast("notice", {"text": text, "at": now_ms()})
@@ -343,7 +413,8 @@ class Room:
             m = self.members.get(mid)
             if m is None:
                 raise RoomError(404, "not_member", "You are not in this room.")
-            if not m.allow():
+            bucket = _BUCKETS.get(t, ("main", 60))
+            if not m.allow(bucket[1], bucket[0]):
                 return {"ok": False, "error": "rate_limited"}
             fn = _EVENTS.get(t) if isinstance(t, str) else None
             if fn is None:
@@ -440,6 +511,7 @@ class Room:
             if it:
                 it["qid"] = secrets.token_hex(5)
                 it["by"] = m.name
+                it["by_mid"] = m.mid
                 items.append(it)
         if not items:
             return {"ok": True, "added": 0}
@@ -520,6 +592,103 @@ class Room:
             self.notice("Only the host can control playback" if locked else "Everyone can control playback")
         return {"ok": True}
 
+
+    # ---- voice / video / screen: who publishes what, and the WebRTC signalling relay
+    def _ev_media(self, m, ev):
+        def sid(v):
+            return v if isinstance(v, str) and re.match(r"^[\w{}\-]{1,80}$", v) else None
+        m.media = {"mic": bool(ev.get("mic")), "cam": bool(ev.get("cam")), "screen": bool(ev.get("screen")),
+                   "camSid": sid(ev.get("camSid")), "screenSid": sid(ev.get("screenSid"))}
+        self._broadcast_members()
+        return {"ok": True}
+
+    def _ev_rtc(self, m, ev):
+        to, kind, data = ev.get("to"), ev.get("kind"), ev.get("data")
+        if kind not in RTC_KINDS or not isinstance(to, str) or to == m.mid or to not in self.members:
+            return {"ok": True, "ignored": True}
+        if kind in ("offer", "answer"):
+            if not isinstance(data, dict) or data.get("type") != kind or not isinstance(data.get("sdp"), str) or len(data["sdp"]) > MAX_SDP:
+                raise RoomError(400, "bad_rtc", "Invalid session description.")
+            clean = {"type": kind, "sdp": data["sdp"]}
+        else:
+            if data is None:
+                clean = None                                   # end-of-candidates marker
+            elif isinstance(data, dict) and isinstance(data.get("candidate"), str) and len(data["candidate"]) <= 2000:
+                clean = {"candidate": data["candidate"], "sdpMid": clean_text(data.get("sdpMid"), 40) or None,
+                         "sdpMLineIndex": _int_or_none(data.get("sdpMLineIndex"), 0, 64),
+                         "usernameFragment": clean_text(data.get("usernameFragment"), 64) or None}
+            else:
+                raise RoomError(400, "bad_rtc", "Invalid ICE candidate.")
+        delivered = self.send_to(to, "rtc", {"from": m.mid, "kind": kind, "data": clean})
+        return {"ok": True, "delivered": delivered}
+
+    def _ev_react(self, m, ev):
+        emoji = ev.get("emoji")
+        if emoji not in REACTIONS:
+            return {"ok": True, "ignored": True}
+        self.broadcast("react", {"mid": m.mid, "name": m.name, "emoji": emoji, "id": secrets.token_hex(4)})
+        return {"ok": True}
+
+    # ---- whiteboard
+    def _board_trim(self):
+        while self.board and (len(self.board) > BOARD_MAX_STROKES or self.board_points > BOARD_MAX_POINTS):
+            old = self.board.pop(0)
+            self.board_points -= len(old["pts"])
+
+    def _find_stroke(self, sid):
+        for st in reversed(self.board):
+            if st["id"] == sid:
+                return st
+        return None
+
+    def _ev_draw(self, m, ev):
+        op = ev.get("op")
+        if op == "cursor":
+            self.broadcast("draw", {"op": "cursor", "mid": m.mid, "x": _num(ev.get("x"), 0, BOARD_W), "y": _num(ev.get("y"), 0, BOARD_H)})
+            return {"ok": True}
+        if op == "clear":
+            self.board, self.board_points = [], 0
+            self.broadcast("draw", {"op": "clear", "mid": m.mid})
+            return {"ok": True}
+        if op == "remove":
+            sid = ev.get("id")
+            st = self._find_stroke(sid) if isinstance(sid, str) else None
+            if st is not None and st["mid"] == m.mid:           # you can only undo your own strokes
+                self.board.remove(st)
+                self.board_points -= len(st["pts"])
+                self.broadcast("draw", {"op": "remove", "id": sid, "mid": m.mid})
+            return {"ok": True}
+        if op in ("begin", "add"):
+            st = sanitize_stroke(ev.get("stroke") if op == "add" else ev, m.mid)
+            if st is None or self._find_stroke(st["id"]) is not None:
+                return {"ok": True, "ignored": True}
+            st["done"] = op == "add"
+            self.board.append(st)
+            self.board_points += len(st["pts"])
+            self._board_trim()
+            self.broadcast("draw", {"op": op, "stroke": st})
+            return {"ok": True}
+        if op in ("pts", "end"):
+            st = self._find_stroke(ev.get("id")) if isinstance(ev.get("id"), str) else None
+            if st is None or st["mid"] != m.mid or st["done"]:
+                return {"ok": True, "ignored": True}
+            pts = clean_points(ev.get("pts"))
+            if pts:
+                if st["tool"] in SHAPE_TOOLS:
+                    self.board_points += len(pts) - len(st["pts"])
+                    st["pts"] = pts[:4]                          # a shape is "from -> to": always replaced, never grown
+                elif len(st["pts"]) + len(pts) <= STROKE_MAX_POINTS:
+                    st["pts"].extend(pts)
+                    self.board_points += len(pts)
+                else:
+                    pts = []
+            if op == "end":
+                st["done"] = True
+            self.broadcast("draw", {"op": op, "id": st["id"], "mid": m.mid, "pts": pts, "replace": st["tool"] in SHAPE_TOOLS})
+            self._board_trim()
+            return {"ok": True}
+        raise RoomError(400, "bad_draw", "Unknown drawing operation.")
+
     def _ev_sync(self, m, ev):
         return {"ok": True, **self.snapshot(m.mid)}
 
@@ -531,7 +700,10 @@ _EVENTS = {
     "queue_move": Room._ev_queue_move, "queue_clear": Room._ev_queue_clear,
     "chat": Room._ev_chat, "rename": Room._ev_rename, "host": Room._ev_host, "lock": Room._ev_lock,
     "sync": Room._ev_sync,
+    "media": Room._ev_media, "rtc": Room._ev_rtc, "react": Room._ev_react, "draw": Room._ev_draw,
 }
+# per-event flood buckets: (bucket name, events per second). Signalling and drawing are legitimately bursty.
+_BUCKETS = {"rtc": ("rtc", 400), "draw": ("draw", 200), "react": ("react", 10)}
 
 
 # --------------------------------------------------------------------------- #
@@ -602,7 +774,7 @@ class RoomManager:
             room = Room(self._new_code())
             self._rooms[room.code] = room
         member = room.add_member(token, name)
-        self._seed(room, body.get("state"), body.get("queue"))
+        self._seed(room, body.get("state"), body.get("queue"), added_by=member)
         return room.snapshot(member.mid)
 
     def join(self, body):
@@ -628,10 +800,24 @@ class RoomManager:
                     room._broadcast_members()
             with room.lock:
                 room.locked = bool(rejoin.get("locked"))
+                self._seed_board(room, rejoin.get("board"))
         return room.snapshot(member.mid)
 
     @staticmethod
-    def _seed(room, state, items):
+    def _seed_board(room, strokes):
+        """After a server restart the first returning client hands back the drawing it still has."""
+        if not isinstance(strokes, list) or room.board:
+            return
+        for raw in strokes[:BOARD_MAX_STROKES]:
+            st = sanitize_stroke(raw, raw.get("mid") if isinstance(raw, dict) and isinstance(raw.get("mid"), str) and re.match(r"^[0-9a-f]{10}$", raw["mid"]) else "0" * 10)
+            if st is not None and room._find_stroke(st["id"]) is None:
+                st["done"] = True
+                room.board.append(st)
+                room.board_points += len(st["pts"])
+        room._board_trim()
+
+    @staticmethod
+    def _seed(room, state, items, added_by=None):
         """Initial / restored content of a room from what a client believes is playing."""
         with room.lock:
             if isinstance(state, dict):
@@ -649,7 +835,9 @@ class RoomManager:
                     it = sanitize_item(r)
                     if it:
                         it["qid"] = secrets.token_hex(5)
-                        it["by"] = clean_text((r or {}).get("by"), 24)
+                        raw_mid = (r or {}).get("by_mid")
+                        it["by"] = clean_text((r or {}).get("by"), 24) or (added_by.name if added_by else "")
+                        it["by_mid"] = raw_mid if isinstance(raw_mid, str) and re.match(r"^[0-9a-f]{10}$", raw_mid) else (added_by.mid if added_by and not (r or {}).get("by") else None)
                         room.queue.append(it)
 
     def _room_and_member(self, body):

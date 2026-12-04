@@ -6,8 +6,12 @@
   <!-- Optional: <meta name="google-client-id" content="....apps.googleusercontent.com"> enables "Sign in with Google" without a server setting -->
   <meta name="theme-color" content="#0f0f0f">
   <meta name="referrer" content="strict-origin-when-cross-origin">
-  <meta name="description" content="A YouTube-style player: search, playlists, mixes, channels, queue, miniplayer and Watch Together rooms.">
-  <title>Tube</title>
+  <meta name="description" content="Couchside: watch YouTube together in sync, talk, share your camera or screen and sketch on a shared whiteboard. Free, no account needed.">
+  <meta property="og:title" content="Couchside – watch, talk and sketch together">
+  <meta property="og:description" content="Watch YouTube in sync with friends, with voice, video, screen sharing and a shared whiteboard. Free, no sign-up.">
+  <meta property="og:type" content="website">
+  <meta name="application-name" content="Couchside">
+  <title>Couchside – watch, talk and sketch together</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="assets/style.css">
 </head>
@@ -17,7 +21,7 @@
 <header id="topbar">
   <div class="top-left">
     <button id="btnMenu" class="icon-btn" aria-label="Toggle menu" data-icon="menu"></button>
-    <a class="logo" href="#/" aria-label="Home"><span class="logo-mark" data-icon="play" data-size="16"></span><span class="logo-text">Tube</span></a>
+    <a class="logo" href="#/" aria-label="Couchside home"><span class="logo-mark" aria-hidden="true"><svg viewBox="0 0 32 32" width="30" height="30"><circle cx="12" cy="16" r="10" fill="#ff3366"/><circle cx="21" cy="16" r="10" fill="#8f6bff" fill-opacity=".9"/><path d="M10.2 11.2v9.6l8-4.8z" fill="#fff"/></svg></span><span class="logo-text">Couchside</span></a>
   </div>
   <form id="searchForm" class="search" role="search" autocomplete="off">
     <div class="search-box">
@@ -29,7 +33,7 @@
   </form>
   <div class="top-right">
     <button id="btnSearchM" class="icon-btn only-mobile" aria-label="Search" data-icon="search"></button>
-    <button id="btnRoom" class="btn room-btn" aria-label="Watch together" aria-haspopup="dialog" title="Watch together with friends"><span data-icon="users" data-size="20"></span><span class="room-btn-label">Watch together</span><span id="roomCount" class="room-count" hidden></span></button>
+    <button id="btnRoom" class="btn room-btn" aria-label="Watch together" aria-haspopup="dialog" title="Watch together with friends (w)"><span data-icon="users" data-size="20"></span><span class="room-btn-label">Watch together</span><span id="roomCount" class="room-count" hidden></span></button>
     <button id="btnAccount" class="btn account-btn" aria-label="Sign in with Google" title="Sign in with Google"></button>
     <button id="btnHelp" class="icon-btn" aria-label="Keyboard shortcuts" title="Shortcuts (?)" data-icon="keyboard"></button>
     <button id="btnTheme" class="icon-btn" aria-label="Toggle theme"></button>

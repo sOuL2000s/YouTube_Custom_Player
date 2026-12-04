@@ -3,7 +3,7 @@
 import { emitter, sleep, store } from './util.js';
 
 // Where the deployed backend lives (Render). Override with <meta name="api-base">, ?api=https://... or localStorage ytp.api.
-const RENDER_BACKEND = 'https://youtube-player-backend.onrender.com';
+const RENDER_BACKEND = 'https://couchside-watch-party-api.onrender.com';
 
 const bus = emitter();
 export const onBackend = (fn) => bus.on('state', fn);

@@ -208,7 +208,7 @@ function renderPlaylist(id) {
     const meta = lists.find((l) => l.id === id);
     const title = meta?.title || 'Playlist';
     $('#view h1').textContent = title;
-    document.title = `${title} – Tube`;
+    document.title = `${title} – Couchside`;
     body.replaceChildren();
     if (!items.length) { body.append(emptyState('playlist', 'This playlist is empty', 'There are no playable videos in it.')); return; }
     const data = { id, title, channel: auth.A.user?.name, items, has_more: false, count: items.length };

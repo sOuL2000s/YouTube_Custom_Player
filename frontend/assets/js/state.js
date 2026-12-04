@@ -159,7 +159,7 @@ export const queue = {
   },
   /** The room's queue as the server has it (never written to localStorage). */
   setMirror(items) {
-    S.queue = (Array.isArray(items) ? items : []).map((x) => (normItem(x) ? { ...normItem(x), qid: x.qid || uid(), by: x.by || '' } : null)).filter(Boolean);
+    S.queue = (Array.isArray(items) ? items : []).map((x) => (normItem(x) ? { ...normItem(x), qid: x.qid || uid(), by: x.by || '', by_mid: x.by_mid || null } : null)).filter(Boolean);
     emit('queue');
   },
   /** Back from a room: bring the personal queue back. */

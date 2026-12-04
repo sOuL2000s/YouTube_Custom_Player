@@ -11,6 +11,7 @@ import { initWakeup } from './wakeup.js';
 import { initMini } from './mini.js';
 import { initAccount } from './accountui.js';
 import { initRoomUI, openRoomDialog, closeDrawer as closeRoomDrawer } from './roomui.js';
+import { initCallUI, callKey } from './callui.js';
 import { closeMenu } from './ui.js';
 
 let cleanup = null;
@@ -50,7 +51,7 @@ function renderRoute(r) {
   }
   if (r.name !== 'results') setSearchText('');
   else setSearchText(r.params.q || '');
-  if (r.name !== 'watch' && r.name !== 'channel') document.title = ({ home: 'Tube', results: `${r.params.q || ''} – Tube`, history: 'History – Tube', saved: 'Saved – Tube', feed: 'Subscriptions – Tube', library: 'Library – Tube', playlist: 'Playlist – Tube', room: 'Watch together – Tube' })[r.name] || 'Tube';
+  if (r.name !== 'watch' && r.name !== 'channel') document.title = ({ home: 'Couchside – watch, talk and sketch together', results: `${r.params.q || ''} – Couchside`, history: 'History – Couchside', saved: 'Saved – Couchside', feed: 'Subscriptions – Couchside', library: 'Library – Couchside', playlist: 'Playlist – Couchside', room: 'Join the room – Couchside' })[r.name] || 'Couchside';
   $$('.nav-item').forEach((a) => a.classList.toggle('active', a.dataset.route === r.name));
   window.scrollTo(0, 0);
   requestAnimationFrame(syncShell);
@@ -69,6 +70,7 @@ function init() {
   initControls();
   initMini();
   initRoomUI();
+  initCallUI();
   initAccount();
 
   $('#btnTheme').addEventListener('click', () => { saveSettings({ theme: S.settings.theme === 'dark' ? 'light' : 'dark' }); applyTheme(); });
@@ -120,6 +122,7 @@ function typing(e) {
 }
 
 function onKey(e) {
+  if (document.body.classList.contains('board-open')) return;     // the whiteboard has its own keys
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 'Escape') { closeHelp(); toggleQueue(false); closeRoomDrawer(); document.body.classList.remove('sidebar-open', 'search-open'); return; }
   if (typing(e)) return;
@@ -143,6 +146,7 @@ function onKey(e) {
     s: () => saveSettings({ shuffle: !S.settings.shuffle }),
     r: () => saveSettings({ loop: { off: 'all', all: 'one', one: 'off' }[S.settings.loop] || 'off' }),
     w: () => openRoomDialog(),
+    v: () => callKey('v'), c: () => callKey('c'), b: () => callKey('b'),
     '<': () => stepRate(-1), '>': () => stepRate(1),
   };
   const fn = acts[k];
@@ -167,7 +171,7 @@ function stepRate(dir) {
 const KEYS = [
   ['/', 'Focus search'], ['k / Space', 'Play / pause'], ['j / l', 'Back / forward 10 s'], ['← / →', 'Back / forward 5 s'],
   ['↑ / ↓', 'Volume'], ['m', 'Mute'], ['f', 'Fullscreen'], ['i', 'Miniplayer on / off'], ['t', 'Theater mode'], ['0–9', 'Jump to 0–90 %'],
-  ['Shift+N / Shift+P', 'Next / previous'], ['q', 'Queue'], ['s', 'Shuffle'], ['r', 'Cycle loop'], ['< / >', 'Playback speed'], ['w', 'Watch together'], ['?', 'This help'],
+  ['Shift+N / Shift+P', 'Next / previous'], ['q', 'Queue'], ['s', 'Shuffle'], ['r', 'Cycle loop'], ['< / >', 'Playback speed'], ['w', 'Watch together room'], ['v', 'Microphone on / off (in a room)'], ['c', 'Camera on / off (in a room)'], ['b', 'Whiteboard (in a room)'], ['?', 'This help'],
 ];
 function showHelp() {
   const m = $('#modal');

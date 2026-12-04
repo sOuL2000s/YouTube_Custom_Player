@@ -6,6 +6,7 @@ import { navigate } from './router.js';
 import { href, routes } from './parse.js';
 import { toast } from './toast.js';
 import { openWatchPage } from './player.js';
+import { C } from './rtc.js';
 import {
   R, roomActive, isHost, myName, createRoom, joinRoom, leaveRoom, restoreSession, roomInfo, sendChat, setLocked,
   makeHost, renameMe, inviteLink, memberName,
@@ -33,6 +34,8 @@ export function initRoomUI() {
     if (!drawerOpen()) toast(n.text, { timeout: 2600 });
   });
   on('room:action', onRemoteAction);
+  on('call:update', () => { if (built) paintPeople(); });
+  on('call:speaking', () => { if (built) paintPeople(); });
   on('ui:drawer', (name) => { if (name !== 'room') closeDrawer(); });
   initSheets();
   paintButton();
@@ -103,7 +106,7 @@ export function openRoomDialog({ code = '' } = {}) {
 
   m.replaceChildren(h('div', { class: 'modal-card room-card', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Watch together' },
     h('div', { class: 'page-head' }, h('h2', null, 'Watch together'), h('button', { class: 'icon-btn', 'aria-label': 'Close', onClick: closeModal }, icon('x', 20))),
-    h('p', { class: 'muted' }, 'Watch the same video at the same moment as your friends. Anyone with the link can join — free, no account, no limit on how many people.'),
+    h('p', { class: 'muted' }, 'Watch the same video at the same moment as your friends — and talk, show your camera or screen, and sketch on a shared whiteboard while you do. Anyone with the link can join: free, no account.'),
     h('label', { class: 'field-label' }, 'Your name', nameInput),
     h('div', { class: 'room-actions' }, startBtn),
     S.current?.id && h('p', { class: 'muted small' }, `"${S.current.title || 'The video you are watching'}" comes along as the first video.`),
@@ -171,6 +174,7 @@ function buildDrawer() {
       h('button', { class: 'btn', onClick: copyInvite }, icon('copy', 18), 'Copy invite link'),
       navigator.share && h('button', { class: 'btn', onClick: shareInvite }, icon('share', 18), 'Share')),
     h('p', { class: 'muted small' }, 'Anyone who opens the link joins instantly. Share the code ', h('strong', null, R.code), ' if they prefer typing it.'),
+    h('p', { class: 'muted small call-hint' }, icon('mic', 14), ' Use the bar at the bottom of the screen to talk, turn on your camera, share your screen, react or open the whiteboard.'),
     h('h3', { class: 'drawer-sub' }, 'People'),
     h('div', { id: 'roomPeople', class: 'people' }),
     h('div', { id: 'roomSettings', class: 'room-settings' }),
@@ -201,11 +205,15 @@ function paintStatus() {
 
 function personRow(m) {
   const me = m.mid === R.mid;
-  return h('div', { class: `person${m.online ? '' : ' away'}` },
+  const media = me ? { mic: C.mic, cam: C.cam, screen: C.screen } : (m.media || {});
+  const talking = C.speaking.has(m.mid);
+  const badges = [media.screen && icon('monitor', 16), media.cam && icon('video', 16), (media.mic || media.cam || media.screen) && !media.mic && icon('micOff', 16), media.mic && icon('mic', 16)].filter(Boolean);
+  return h('div', { class: `person${m.online ? '' : ' away'}${talking ? ' talking' : ''}` },
     h('span', { class: 'avatar', style: `width:32px;height:32px;font-size:14px;background:hsl(${m.hue} 45% 40%)` }, (m.name[0] || '?').toUpperCase()),
     h('div', { class: 'person-text' },
       h('strong', null, m.name, me && h('span', { class: 'muted' }, ' (you)')),
-      h('span', { class: 'muted small' }, m.online ? (m.host ? 'Host' : 'Watching') : 'Reconnecting…')),
+      h('span', { class: 'muted small' }, !m.online ? 'Reconnecting…' : talking ? 'Talking…' : (m.host ? 'Host' : 'Watching'))),
+    badges.length > 0 && h('span', { class: 'person-media', title: 'On the call' }, ...badges),
     m.host && h('span', { class: 'host-badge', title: 'Host' }, icon('crown', 16)),
     isHost() && !me && m.online && h('button', { class: 'link-btn small', onClick: () => makeHost(m.mid) }, 'Make host'));
 }
@@ -314,7 +322,7 @@ export function renderRoom({ segs }) {
       return;
     }
     const v = info.video;
-    card.replaceChildren(
+    card.replaceChildren(...[
       h('h2', null, 'You are invited to watch together'),
       h('p', { class: 'muted' }, `Room ${code} · ${info.online || info.members} ${(info.online || info.members) === 1 ? 'person' : 'people'} here`),
       v && h('div', { class: 'invite-video' },
@@ -322,7 +330,7 @@ export function renderRoom({ segs }) {
         h('div', null, h('strong', null, v.title || 'A video'), h('div', { class: 'muted' }, info.playing ? 'Playing now' : 'Paused'))),
       h('label', { class: 'field-label' }, 'Your name', nameInput),
       joinBtn, error,
-      h('p', { class: 'muted small' }, 'Free. No account needed.'));
+      h('p', { class: 'muted small' }, 'Free. No account needed. Talk, share your camera or screen and sketch together once you are in.')].filter(Boolean));
     nameInput.select();
   }).catch((err) => {
     if (dead) return;

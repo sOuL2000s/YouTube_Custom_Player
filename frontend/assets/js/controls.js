@@ -1,5 +1,6 @@
 // Bottom player bar + queue drawer.
-import { $, h, icon, setIcon, clear, fmtDuration, thumbFor, clamp } from './util.js';
+import { $, h, icon, setIcon, clear, fmtDuration, thumbFor, clamp, hueOf } from './util.js';
+import { R, roomActive } from './room.js';
 import { S, on, emit, queue, saveSettings } from './state.js';
 import {
   togglePlay, playNext, playPrev, seekTo, setVolume, toggleMute, toggleFullscreen, playQueueAt, playCtxAt, openWatchPage, PLAYING, BUFFERING,
@@ -68,7 +69,7 @@ export function initControls() {
     q('#nowSub').textContent = c?.channel || '';
     const img = q('#nowThumb');
     if (c?.id) { img.src = c.thumbnail || thumbFor(c.id); img.hidden = false; } else img.hidden = true;
-    document.title = c?.title ? `${c.title} – Tube` : 'Tube';
+    document.title = c?.title ? `${c.title} – Couchside` : 'Couchside';
   };
   on('current', paintNow);
   paintNow();
@@ -78,6 +79,7 @@ export function initControls() {
   q('#queueClose').addEventListener('click', () => toggleQueue(false));
   q('#queueClear').addEventListener('click', () => queue.clear());
   on('queue', () => { paintQueueBadge(); if (!drawer.hidden) paintQueue(); });
+  on('room:members', () => { if (!drawer.hidden && roomActive()) paintQueue(); });   // somebody renamed or left
   on('ctx', () => { if (!drawer.hidden) paintQueue(); });
   on('ui:openQueue', () => toggleQueue(true));
   on('ui:drawer', (name) => { if (name !== 'queue' && !drawer.hidden) toggleQueue(false); });
@@ -99,6 +101,17 @@ export function toggleQueue(force) {
   if (open) paintQueue();
 }
 
+/** "Added by Sam" under a queued video, in a room only. The name follows renames; people who left keep their last name. */
+function addedBy(it) {
+  if (!roomActive() || (!it.by && !it.by_mid)) return null;
+  const m = it.by_mid ? R.members.find((x) => x.mid === it.by_mid) : null;
+  const me = !!it.by_mid && it.by_mid === R.mid;
+  const name = me ? 'you' : (m?.name || it.by || 'a guest');
+  const hue = m ? m.hue : hueOf(name);
+  return h('div', { class: 'row-sub queued-by', title: `Added to the queue by ${name}` },
+    h('span', { class: 'by-dot', style: `background:hsl(${hue} 60% 55%)` }), 'Added by ', h('strong', null, name));
+}
+
 function paintQueue() {
   const body = $('#queueBody');
   clear(body);
@@ -116,6 +129,8 @@ function paintQueue() {
           h('button', { class: 'icon-btn', 'aria-label': 'Move down', title: 'Move down', disabled: i === S.queue.length - 1, onClick: () => queue.move(i, i + 1) }, icon('arrowDown', 18)),
           h('button', { class: 'icon-btn', 'aria-label': 'Remove', title: 'Remove', onClick: () => queue.removeAt(i) }, icon('x', 18))),
       });
+      const who = addedBy(it);
+      if (who) row.querySelector('.row-text')?.append(who);
       row.draggable = true;
       row.addEventListener('dragstart', (e) => { dragFrom = i; e.dataTransfer.effectAllowed = 'move'; row.classList.add('dragging'); });
       row.addEventListener('dragend', () => row.classList.remove('dragging'));

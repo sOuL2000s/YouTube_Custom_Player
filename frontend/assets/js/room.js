@@ -19,6 +19,7 @@ export const R = {
   members: [], host: null, locked: false,
   state: null,                 // the room's playback state as last heard from the server
   chat: [], status: 'idle',    // idle | connecting | live | reconnecting
+  board: [],                   // whiteboard strokes (kept up to date by board.js)
   offset: 0,                   // server clock minus local clock, in ms
 };
 
@@ -108,6 +109,39 @@ function send(type, payload = {}) {
   return job;
 }
 
+/** Signalling (WebRTC), drawing and reactions use their own ordered lane: a busy whiteboard must never delay play/pause. */
+let fastChain = Promise.resolve();
+export function sendFast(type, payload = {}) {
+  if (!R.code) return Promise.resolve(null);
+  const job = fastChain.then(async () => {
+    if (!R.code) return null;
+    try { return await request('POST', '/api/room/event', { code: R.code, token: R.token, type, ...payload }); }
+    catch (err) {
+      if (err.code === 'not_member' || err.code === 'room_not_found') scheduleReconnect(0);
+      return null;
+    }
+  });
+  fastChain = job.catch(() => null);
+  return job;
+}
+export const sendRtc = (to, kind, data) => sendFast('rtc', { to, kind, data });
+export const sendMedia = (media) => sendFast('media', media);
+export const sendDraw = (payload) => sendFast('draw', payload);
+export const sendReaction = (emoji) => sendFast('react', { emoji });
+
+let iceCache = null;
+/** STUN/TURN servers from the backend (cached; falls back to public STUN if the backend cannot be asked). */
+export async function iceServers() {
+  if (iceCache && iceCache.until > Date.now()) return iceCache.servers;
+  try {
+    const r = await request('GET', '/api/room/ice');
+    iceCache = { servers: r.iceServers || [], until: Date.now() + 30 * 60e3 };
+  } catch {
+    iceCache = { servers: [{ urls: ['stun:stun.l.google.com:19302'] }], until: Date.now() + 60e3 };
+  }
+  return iceCache.servers;
+}
+
 // ------------------------------------------------------------ connection --
 let es = null;
 let connectSeq = 0;
@@ -143,6 +177,9 @@ function openStream() {
   listen('queue', (d) => queue.setMirror(d.queue));
   listen('chat', addChat);
   listen('notice', (n) => emit('room:notice', n));
+  listen('rtc', (d) => emit('room:rtc', d));
+  listen('draw', (d) => emit('room:draw', d));
+  listen('react', (d) => emit('room:react', d));
   src.onerror = () => {
     if (mySeq !== connectSeq) return;
     closeStream();
@@ -157,6 +194,7 @@ function rejoinPayload() {
     state: st && st.video ? { video: st.video, playing: !!st.playing, pos: expectedPos(st), rate: st.rate, list: st.list } : null,
     queue: S.queue.map(slimItem),
     host: isHost(), locked: R.locked,
+    board: R.board.filter((st) => st.done).slice(-1500),
   };
 }
 
@@ -187,6 +225,7 @@ function enter(snap, token, name) {
   R.state = null;
   R.chat = [];
   R.members = [];
+  R.board = [];
   session.set({ code: R.code, token, name });
   hooks.active = () => !!R.code;
   hooks.load = onLocalLoad;
@@ -245,7 +284,7 @@ function exitRoom() {
   clearInterval(driftTimer);
   closeStream();
   const wasIn = !!R.code;
-  Object.assign(R, { code: null, token: null, mid: null, members: [], host: null, locked: false, state: null, chat: [] });
+  Object.assign(R, { code: null, token: null, mid: null, members: [], host: null, locked: false, state: null, chat: [], board: [] });
   session.clear();
   setQueueHook(null);
   if (wasIn) queue.reloadPersonal();
@@ -297,10 +336,12 @@ function applySnapshot(snap) {
   R.locked = !!snap.locked;
   if (snap.chat) { const have = new Set(R.chat.map((m) => m.id)); R.chat.push(...snap.chat.filter((m) => !have.has(m.id))); R.chat.sort((a, b) => a.id - b.id); }
   queue.setMirror(snap.queue);
+  R.board = Array.isArray(snap.board) ? snap.board : R.board;
   R.state = null;                                    // a restarted server counts revisions from scratch
   applyState(snap.state, { kind: 'snapshot', initial: true });
   emit('room:members');
   emit('room:chat');
+  emit('room:board');
 }
 
 function applyMembers(d) {
@@ -385,6 +426,7 @@ function slimItem(it) {
     id: it.id, title: it.title, channel: it.channel, channel_id: it.channel_id, channel_handle: it.channel_handle,
     duration: it.duration, thumbnail: it.thumbnail, live_status: it.live_status, is_short: it.is_short,
     view_count: it.view_count, timestamp: it.timestamp,
+    by: it.by || '', by_mid: it.by_mid || null,        // who queued it (the server sets this itself for new items)
   };
 }
 

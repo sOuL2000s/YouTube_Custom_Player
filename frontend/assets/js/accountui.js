@@ -111,7 +111,7 @@ function openSetupDialog() {
     h('label', { class: 'field-label' }, 'Google OAuth client ID', input),
     error,
     h('div', { class: 'room-actions' }, save),
-    h('p', { class: 'muted small' }, 'A client ID is public by design, not a secret. It is saved only in this browser. Tube never sees your Google password and gets read-only access.')));
+    h('p', { class: 'muted small' }, 'A client ID is public by design, not a secret. It is saved only in this browser. Couchside never sees your Google password and gets read-only access.')));
   m.hidden = false;
   m.onclick = (e) => { if (e.target === m) closeDialog(); };
   m.onkeydown = (e) => { if (e.key === 'Escape') closeDialog(); };
